@@ -1,6 +1,7 @@
 import itertools
 import json
 import random
+import re
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -113,7 +114,8 @@ def test_drops_the_fewest_stops_and_the_lower_priority_one_among_equals(run):
     it = run(start=hm(9), end=hm(12), stops=FIVE)
     assert [d.id for d in it.dropped] == ["ancient_agora"] and len(it.activities) == 4
     assert {a.id for a in it.activities} == {"acropolis", "olympieion", "hadrians_library", "roman_agora"}
-    assert "fewest possible" in it.dropped[0].reason and any("shortened" in n for n in it.notes)
+    assert re.search(r"needs about \d+ min there plus \d+ min of walking from .+ but only \d+ min of your window is left", it.dropped[0].reason)  # a checkable reason
+    assert "fewest possible" not in it.dropped[0].reason and any("shortened" in n for n in it.notes)
 
 
 def test_must_have_stop_is_never_dropped(run):

@@ -232,7 +232,8 @@ def test_plan_request_carries_stops_must_haves_pace_and_the_resolved_window(kb, 
     apply(s, constraints={"pace": "fast", "time_window": {"day": {"kind": "tomorrow"}, "duration_amount": 5, "duration_unit": "hours"}},
           place_mentions=[{"role": "must_have", "text": "Plaka"}])
     req = to_plan_request(s, kb, NOW)
-    assert (req.day, req.start, req.end, req.stops, req.must_have, req.pace) == (date(2026, 9, 22), time(9), time(14), ["ancient_agora", "plaka"], ["plaka"], "fast")
+    assert (req.day, req.start, req.end, req.stops, req.must_have, req.pace) == (date(2026, 9, 22), time(9), time(14), ["plaka", "ancient_agora"], ["plaka"], "fast")
+    assert req.requested == ["plaka"]  # a place the user named ranks first
 
 
 # ---- what the user sees and what the model sees ----

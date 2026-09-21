@@ -37,6 +37,7 @@ class PlanRequest(BaseModel):
     must_have: list[str] = []  # never dropped silently
     pace: Literal["fast", "normal", "relaxed"] = "normal"  # fast = min visit, normal = typical, relaxed = max
     order_locked: list[str] = []  # stops that must keep this relative order (the plan the user has already seen)
+    requested: list[str] = []  # places the user explicitly named: anchors, dropped last and never without a concrete reason
 
 
 class Activity(BaseModel):
@@ -50,12 +51,14 @@ class Activity(BaseModel):
     travel_estimated: bool
     wait_minutes: int
     notes: list[str] = []
+    user_requested: bool = False
 
 
 class Dropped(BaseModel):
     id: str
     name: str
     reason: str
+    user_requested: bool = False
 
 
 class Itinerary(BaseModel):
@@ -89,6 +92,7 @@ class _Ctx:
         self.window_start = datetime.combine(req.day, req.start)
         self.window_end = datetime.combine(req.day, req.end)
         self.locked = list(req.order_locked)
+        self.requested = set(req.requested)
         self._hours: dict[str, tuple] = {}
 
     def hours(self, a: Attraction):
@@ -215,9 +219,23 @@ def _why_never(sid: str, ctx: _Ctx) -> str | None:
     intervals, _, closed = ctx.hours(a)
     if closed:
         return closed
+    window = int((ctx.window_end - ctx.window_start).total_seconds() // 60)
+    if window < minutes:
+        return f"it needs at least {minutes} min there and your window is only {window} min"
     if not any(o < ctx.window_end and c > ctx.window_start for o, c in intervals):
         return "not open during your time window (open " + ", ".join(f"{o:%H:%M}-{c:%H:%M}" for o, c in intervals) + ")"
     return f"it does not fit before it closes at {max(c for _, c in intervals):%H:%M} within your time window"
+
+
+def _capacity_reason(sid: str, placed: list[_Placed], ctx: _Ctx) -> str:
+    """A concrete, checkable reason a stop did not fit alongside the others (not a generic 'fewest stops dropped')."""
+    visit = ctx.kb[sid].visit_minutes.min
+    if not placed:
+        return f"it needs about {visit} min there and does not fit your time window"
+    walk, near = min((ctx.travel.minutes(p.id, sid), p.id) for p in placed)
+    remaining = max(0, int((ctx.window_end - max(p.end for p in placed)).total_seconds() // 60))
+    return (f"it needs about {visit} min there plus {walk} min of walking from {ctx.kb[near].name}, "
+            f"but only {remaining} min of your window is left after the other stops")
 
 
 def _build(ctx: _Ctx, placed: list[_Placed], dropped: list[Dropped], notes: list[str]) -> Itinerary:
@@ -238,7 +256,8 @@ def _build(ctx: _Ctx, placed: list[_Placed], dropped: list[Dropped], notes: list
             elif a.setting in RAIN_NOTE_SETTINGS and "rain" in flags:
                 act_notes.append("Partly outdoors: rain is forecast during this visit; bring an umbrella.")
         activities.append(Activity(id=p.id, name=a.name, setting=a.setting, arrive=p.arrive, start=p.start, end=p.end,
-                                   travel_minutes=p.travel, travel_estimated=estimated, wait_minutes=p.wait, notes=act_notes))
+                                   travel_minutes=p.travel, travel_estimated=estimated, wait_minutes=p.wait, notes=act_notes,
+                                   user_requested=p.id in ctx.requested))
         prev = p
     notes = list(notes)
     if any(x.travel_estimated for x in activities):
@@ -266,15 +285,15 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
         raise ValueError("must_have must be a subset of stops")
     if req.end <= req.start:
         raise ValueError("end must be after start")
-    if not set(req.order_locked) <= set(req.stops):
-        raise ValueError("order_locked must be a subset of stops")
+    if not set(req.order_locked) <= set(req.stops) or not set(req.requested) <= set(req.stops):
+        raise ValueError("order_locked and requested must be subsets of stops")
     ctx = _Ctx(req, kb, travel, weather, thresholds or load_thresholds())
     pace_minutes = {"fast": "min", "normal": "typical", "relaxed": "max"}[req.pace]
     stops, dropped, notes = list(req.stops), [], []
 
     def drop(sid: str, reason: str) -> None:
         stops.remove(sid)
-        dropped.append(Dropped(id=sid, name=kb[sid].name, reason=reason[0].upper() + reason[1:] + "."))
+        dropped.append(Dropped(id=sid, name=kb[sid].name, reason=reason[0].upper() + reason[1:] + ".", user_requested=sid in req.requested))
 
     def failure(sid_list: list[str], why: str) -> Itinerary:
         names = ", ".join(kb[s].name for s in sid_list)
@@ -285,26 +304,43 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
             if sid in req.must_have:
                 return failure([sid], reason)
             drop(sid, reason)
-    rank = {sid: i for i, sid in enumerate(req.stops)}  # 0 = highest priority
+    priority = [*req.requested, *[s for s in req.stops if s not in req.requested]]  # what the user named ranks above everything else
+    rank = {sid: i for i, sid in enumerate(priority)}  # 0 = highest priority
     droppable = [sid for sid in stops if sid not in req.must_have]
     window_minutes = (ctx.window_end - ctx.window_start).total_seconds() / 60
-    for k in range(len(droppable) + 1):  # fewest drops first
-        # dropping a higher-priority stop costs more, so ties keep the important stops
-        subsets = sorted(itertools.combinations(droppable, k), key=lambda ds: sum(len(req.stops) - rank[d] for d in ds))
-        for dropset in subsets:  # priority dominates: try each drop set at full length, then compressed
-            keep = [sid for sid in stops if sid not in dropset]
-            if not keep or sum(kb[sid].visit_minutes.min for sid in keep) > window_minutes:
-                continue  # cheap lower bound: even minimum visits do not fit
-            for compressed in (False, True):  # k = 0 tries compression before any stop is dropped
-                minutes = {sid: getattr(kb[sid].visit_minutes, "min" if compressed else pace_minutes) for sid in keep}
-                if compressed and minutes == {sid: getattr(kb[sid].visit_minutes, pace_minutes) for sid in keep}:
-                    continue  # already at minimum, nothing to shrink
-                if placed := _search(keep, minutes, ctx):
-                    for sid in sorted(dropset, key=lambda d: -rank[d]):  # lowest priority first
-                        drop(sid, "dropped to fit your time window and opening hours (the fewest possible stops were dropped, lowest priority first)")
-                    if compressed:
-                        notes.append("Visits were shortened to their minimum time to fit your window.")
-                    return _build(ctx, placed, dropped, notes)
+
+    def attempt(protected: frozenset[str] = frozenset()):
+        """Best plan by (fewest drops, then lowest-priority drops), never dropping `protected`: (dropset, placed, compressed)."""
+        pool = [sid for sid in droppable if sid not in protected]
+        for k in range(len(pool) + 1):  # fewest drops first
+            # dropping a higher-priority stop costs more, so ties keep the important (and the user-named) stops
+            subsets = sorted(itertools.combinations(pool, k), key=lambda ds: sum(len(priority) - rank[d] for d in ds))
+            for dropset in subsets:  # priority dominates: try each drop set at full length, then compressed
+                keep = [sid for sid in stops if sid not in dropset]
+                if not keep or sum(kb[sid].visit_minutes.min for sid in keep) > window_minutes:
+                    continue  # cheap lower bound: even minimum visits do not fit
+                for compressed in (False, True):  # k = 0 tries compression before any stop is dropped
+                    minutes = {sid: getattr(kb[sid].visit_minutes, "min" if compressed else pace_minutes) for sid in keep}
+                    if compressed and minutes == {sid: getattr(kb[sid].visit_minutes, pace_minutes) for sid in keep}:
+                        continue  # already at minimum, nothing to shrink
+                    if placed := _search(keep, minutes, ctx):
+                        return dropset, placed, compressed
+        return None
+
+    if found := attempt():
+        dropset, placed, compressed = found
+        reasons = {}
+        for sid in dropset:  # every reason is computed BEFORE anything is dropped, so alternatives are searched over the full stop list
+            reasons[sid] = _capacity_reason(sid, placed, ctx)
+            if sid in req.requested:  # a place the user named is never dropped quietly: say what keeping it would cost
+                alternative = attempt(frozenset({sid}))
+                reasons[sid] += (f". Keeping it would mean leaving out {', '.join(kb[o].name for o in sorted(alternative[0], key=lambda d: rank[d]))} "
+                                 "(say it is a must-have to keep it)" if alternative else ". It cannot fit in this window even if every other stop were left out")
+        for sid in sorted(dropset, key=lambda d: -rank[d]):  # lowest priority first
+            drop(sid, reasons[sid])
+        if compressed:
+            notes.append("Visits were shortened to their minimum time to fit your window.")
+        return _build(ctx, placed, dropped, notes)
     if kept_must := [sid for sid in stops if sid in req.must_have]:
         return failure(kept_must, "together they do not fit your time window and opening hours")
     for sid in list(stops):  # nothing fits: still say why each one was left out

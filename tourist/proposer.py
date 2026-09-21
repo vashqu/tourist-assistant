@@ -208,6 +208,7 @@ def _replan(state: SessionState, kb, travel, weather, now, thresholds, lock: lis
     that would cost a stop or force shorter visits."""
     request = to_plan_request(state, kb, now)
     free = plan(request, kb, travel, weather, thresholds)
+    lock = [i for i in lock if i in request.stops]
     if len(lock) < 2:
         return free
     locked = plan(request.model_copy(update={"order_locked": lock}), kb, travel, weather, thresholds)
@@ -245,7 +246,8 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
     tried = {d.id for d in itinerary.dropped} | {sl.replaces for sl in s.open_slots}
     pending = [{"slot": sl, "name": kb[sl.replaces].name, "from_state": True} for sl in s.open_slots]
     pending += [{"slot": Slot(replaces=d.id, setting="indoor" if "rain" in d.reason else None), "name": d.name,
-                 "from_state": False, "rain": "rain" in d.reason} for d in itinerary.dropped if d.id not in s.must_have]
+                 "from_state": False, "rain": "rain" in d.reason} for d in itinerary.dropped
+                if d.id not in s.must_have and not d.user_requested]  # a place the user asked for is reported, not swapped for another
     for _ in range(MAX_STOPS):
         slack = _slack(itinerary)
         must_have_failed = any(n.startswith("Cannot build") for n in itinerary.notes)  # not something to paper over

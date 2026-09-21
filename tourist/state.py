@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from tourist.extraction import Extraction, TimeWindow
 from tourist.models import Attraction
 from tourist.places import resolve_place
-from tourist.planner import Itinerary, PlanRequest
+from tourist.planner import MAX_STOPS, Itinerary, PlanRequest
 
 MAX_ITEMS = 10  # cap for every free-text list; the oldest entries fall off
 MAX_LISTED = 8  # how many numbered items are ever shown or sent to the model
@@ -62,6 +62,7 @@ class SessionState(BaseModel):
     setting_preference: Literal["indoor", "outdoor"] | None = None
     plan_stops: list[str] = []  # attraction ids, in plan order
     must_have: list[str] = []
+    requested_stops: list[str] = []  # places the user explicitly named: anchors that are dropped last and never replaced silently
     excluded_places: list[str] = []
     open_slots: list[Slot] = []
     itinerary: Itinerary | None = None  # the plan as last shown (times, left-out stops, notes): what the meta-questions are about
@@ -78,6 +79,7 @@ class SessionState(BaseModel):
 class TurnUpdate(BaseModel):
     changes: list[str] = []  # what this message changed, for the restatement
     clarifications: list[Clarification] = []
+    resolved: list[dict] = []  # each place the user named, as {asked_as, id, role}: what the answer must account for
 
 
 # ---------- small helpers ----------
@@ -197,7 +199,7 @@ def resolve_window(state: SessionState, now: datetime) -> tuple[date, time, time
 def apply_extraction(state: SessionState, ex: Extraction, kb: dict[str, Attraction], today: date) -> TurnUpdate:
     up, c, plan_before = TurnUpdate(), ex.constraints, list(state.plan_stops)
     if ex.start_over:
-        state.plan_stops, state.must_have, state.open_slots, state.last_listed = [], [], [], []
+        state.plan_stops, state.must_have, state.open_slots, state.last_listed, state.requested_stops = [], [], [], [], []
         state.itinerary, state.previous_plan, state.plan_notes = None, [], []
         up.changes.append("Started a new plan (your preferences are kept)")
     _merge_window(state, c.time_window, today, up)
@@ -271,6 +273,7 @@ def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate) -> None:
     if pid is None:
         return
     name = kb[pid].name
+    up.resolved.append({"asked_as": mention.text or f"number {mention.ordinal}", "id": pid, "role": mention.role})
     if mention.role == "ask_about":
         state.last_place = pid
     elif mention.role in ("include", "must_have"):
@@ -278,9 +281,11 @@ def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate) -> None:
             up.clarifications.append(Clarification(kind="conflict", question=f"You asked me to skip {kb[pid].type} places, but {name} is one. Should I include it anyway?"))
             return
         state.excluded_places = _remove(state.excluded_places, [pid])
+        if pid not in state.requested_stops:
+            state.requested_stops.append(pid)
+            up.changes.append(f"Requested: {name}")  # the restatement upgrades this once the plan confirms or refuses it
         if pid not in state.plan_stops:
             state.plan_stops = (state.plan_stops + [pid])
-            up.changes.append(f"Added to the plan: {name}")
         if mention.role == "must_have" and pid not in state.must_have:
             state.must_have.append(pid)
             up.changes.append(f"Must-have: {name}")
@@ -290,6 +295,7 @@ def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate) -> None:
         if pid in state.plan_stops:
             state.plan_stops.remove(pid)
             state.must_have = _remove(state.must_have, [pid])
+        state.requested_stops = _remove(state.requested_stops, [pid])
         up.changes.append(f"Removed: {name}")
     elif mention.role == "replace":
         if pid not in state.plan_stops:
@@ -297,6 +303,7 @@ def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate) -> None:
             return
         state.plan_stops.remove(pid)
         state.must_have = _remove(state.must_have, [pid])
+        state.requested_stops = _remove(state.requested_stops, [pid])
         r = mention.replacement
         state.open_slots.append(Slot(replaces=pid, setting=r.setting if r else None, types=list(r.types) if r else [], interests=list(r.interests) if r else []))
         up.changes.append(f"Replacing {name}" + (f" with something {r.setting}" if r and r.setting else ""))
@@ -309,6 +316,7 @@ def _apply_type_exclusions(state: SessionState, kb, up: TurnUpdate) -> None:
         if a.type in state.excluded_types or pid in state.excluded_places:
             state.plan_stops.remove(pid)
             state.must_have = _remove(state.must_have, [pid])
+            state.requested_stops = _remove(state.requested_stops, [pid])
             state.open_slots.append(Slot(replaces=pid))
             up.changes.append(f"Removed {a.name} from the plan ({'you do not want ' + a.type + ' places' if a.type in state.excluded_types else 'excluded'})")
 
@@ -360,5 +368,7 @@ def to_plan_request(state: SessionState, kb: dict[str, Attraction], now: datetim
     if isinstance(window, Clarification):
         return window
     day, start, end = window
-    return PlanRequest(day=day, start=start, end=end, stops=list(state.plan_stops), must_have=list(state.must_have),
-                       pace=state.pace or "normal")
+    wanted = [r for r in state.requested_stops if r not in state.excluded_places]  # named places stay in play until the user drops them
+    stops = (wanted + [s for s in state.plan_stops if s not in wanted])[:MAX_STOPS]
+    return PlanRequest(day=day, start=start, end=end, stops=stops, must_have=[m for m in state.must_have if m in stops],
+                       pace=state.pace or "normal", requested=[r for r in wanted if r in stops])

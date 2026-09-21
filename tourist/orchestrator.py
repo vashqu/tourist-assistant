@@ -81,6 +81,7 @@ class _Turn:
         self.now = deps.now()
         self.weather: WeatherSnapshot | None = None
         self.flags: set[str] = set()
+        self.itinerary = None  # set when the plan block ran this turn
 
     # ----- shared inputs -----
     def load_weather(self) -> None:
@@ -156,6 +157,7 @@ class _Turn:
         if built.clarification:
             return built.clarification
         self.work = built.state
+        self.itinerary = built.itinerary
         if built.itinerary is not None and built.itinerary.activities:
             self.work.itinerary = built.itinerary  # what meta-questions ("why?", "how long?", "how much?") are about
             self.work.plan_notes = list(dict.fromkeys([*built.notes, *built.itinerary.notes]))
@@ -216,6 +218,23 @@ class _Turn:
         text = render_place_facts(a, self.qwindow.day or self.now.date(), self.qwindow.start, self.weather)
         facts = {"kind": "place", "name": a.name, "area": a.area, "description": a.description, "source_id": a.source_id}
         return Block("place", text, facts, [pid], self.weather is not None)
+
+
+def _requested_status(update, itinerary, kb) -> list[dict]:
+    """For every place the user named this turn: was it planned, left out (and why), or not added?"""
+    if itinerary is None:
+        return []
+    active = {a.id for a in itinerary.activities}
+    left = {d.id: d for d in itinerary.dropped}
+    out = []
+    for r in update.resolved:
+        if r["role"] not in ("include", "must_have"):
+            continue
+        pid = r["id"]
+        status = "in_plan" if pid in active else "left_out" if pid in left else "not_added"
+        reason = left[pid].reason.rstrip(".") if pid in left else "" if pid in active else "the plan could not be built"
+        out.append({"asked_as": r["asked_as"], "resolved_to": kb[pid].name, "status": status, "reason": reason})
+    return out
 
 
 def _ask(update_text: str, clarifications: list[Clarification]) -> str:
@@ -287,13 +306,19 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
                               clarifications=[made], llm_calls=1, backstops=backstops)
         blocks.append(made)
 
+    requested = _requested_status(update, turn.itinerary, deps.kb)  # what happened to each place the user named
+    for entry in requested:  # "Requested: X" becomes the truth once the plan has confirmed or refused it
+        old = f"Requested: {entry['resolved_to']}"
+        new = {"in_plan": f"Added to the plan: {entry['resolved_to']}",
+               "left_out": f"Requested but left out: {entry['resolved_to']} (see 'Left out' below for why)"}.get(entry["status"], old)
+        update.changes = [new if c == old else c for c in update.changes]
     # a question about places ("can I see X and Y?") changes nothing, so it restates nothing: the scratch state must not leak
     restatement = "" if checking_only else describe_state(turn.work, deps.kb, update, show_plan=not any(b.kind == "plan" for b in blocks))
     places = [deps.kb[i] for i in dict.fromkeys(i for b in blocks for i in b.places)]
     footer = sources_footer(places, any(b.used_weather for b in blocks), any(b.used_routing for b in blocks),
                             [n.title + " (" + ", ".join(n.source_urls) + ")" for n in notes_for(turn.flags, deps.notes)])
     ctx = TurnContext(restatement, blocks, footer, PARTLY_UNSUPPORTED if "unsupported" in intents else "",
-                      requested=[], sources={p.source_id: p.name for p in places})  # ONE object: the reply and the writer prompt both come from it
+                      requested=requested, sources={p.source_id: p.name for p in places})  # ONE object: the reply and the writer prompt both come from it
     result = TurnResult("", "blocks", blocks=[b.kind for b in blocks], extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
     commentary = ""
     if ctx.wants_prose() and deps.writer is not None:

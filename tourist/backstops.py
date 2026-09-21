@@ -23,6 +23,8 @@ _EXPLAIN = re.compile(r"\bwhy\b[^?.!]*\b(move[ds]?|moving|reorder\w*|order(?:ed)
 _STATUS = re.compile(r"\bhow (?:long|many|much time)\b[^?.!]*\b(plan|itinerary|day|stops|places|all of (?:this|it))\b"
                      r"|\bwhen (?:does|will|would)\b[^?.!]*\b(plan|itinerary|day)\b[^?.!]*\b(end|finish|start|begin)\b"
                      r"|\bwhat time (?:does|will)\b[^?.!]*\b(end|finish)\b|\bwhat(?:'s| is| was) (?:left out|included|in (?:the|my|this) plan)\b", re.I)
+_CAN_I = re.compile(r"\b(?:can|could|would|will) i\b|\bis it possible\b|\bam i able\b|\bdo i have (?:enough )?time\b|\bwill (?:it|they|these|those) fit\b|\bis there (?:enough )?time\b", re.I)
+_BUILD = re.compile(r"\b(?:plan|itinerary|schedule|route|build|create|make me|put together|suggest|propose)\b", re.I)
 _META_HOSTS = {"unsupported", "discover", "ask_about_place", "modify_itinerary"}  # labels the model puts on meta-questions
 
 
@@ -57,6 +59,10 @@ def apply_backstops(ex: Extraction, message: str, has_plan: bool) -> tuple[Extra
                 applied.append(f"time scope '{re.search(pattern, message, re.I).group(0).lower()}' taken from the text")
                 break
 
+    named = [m for m in ex.place_mentions if m.role in ("include", "must_have")]
+    if "plan_itinerary" in ex.intents and "check_feasibility" not in ex.intents and named and _CAN_I.search(message) and not _BUILD.search(message):
+        ex.intents = ["check_feasibility"]  # "can I visit X and Y?" is a question: it must not rewrite the window or the plan
+        applied.append("intent plan_itinerary -> check_feasibility (a 'can I visit ...' question about named places)")
     if has_plan and set(ex.intents) & (_META_HOSTS | {"ask_plan_cost"}):
         if _asks_plan_cost(message) and "ask_plan_cost" not in ex.intents:
             ex.intents = [i for i in ex.intents if i != "unsupported"] + ["ask_plan_cost"]  # keep e.g. the place mention it came with

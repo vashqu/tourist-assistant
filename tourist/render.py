@@ -27,7 +27,7 @@ def render_plan(it: Itinerary) -> str:
         prev_end = a.end
     if it.dropped:
         lines.append("Left out:")
-        lines += [f"  - {d.name}: {d.reason}" for d in it.dropped]
+        lines += [f"  - {d.name}" + (" (you asked for this)" if d.user_requested else "") + f": {d.reason}" for d in it.dropped]
     return "\n".join(lines)
 
 
