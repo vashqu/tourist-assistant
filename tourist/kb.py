@@ -30,3 +30,9 @@ def load_notes(directory: Path = NOTES_DIR) -> dict[str, PracticalNote]:
             raise ValueError(f"{path.name}: id {note.id!r} must be unique and match the file name")
         notes[note.id] = note
     return notes
+
+
+def notes_for(conditions: set[str], notes: dict[str, PracticalNote]) -> list[PracticalNote]:
+    """Deterministic lookup, no vector search: notes whose triggers match the live or asked-about
+    conditions (e.g. {"heat"} when the forecast is extreme, or when the user asks about heat)."""
+    return [n for n in notes.values() if conditions & set(n.triggers)]

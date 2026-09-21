@@ -2,7 +2,7 @@
 # machine-verified; [E] editorial estimate by the author; [R] recalled, unverified.
 id: lycabettus_hill
 name: Lycabettus Hill
-type: park
+type: viewpoint
 area: Kolonaki
 lat: 37.98190            # [G] heigit pelias, "Mount Lycabettus" venue (summit), 2026-09-21
 lon: 23.74310            # [G]
@@ -16,7 +16,7 @@ hours_note: "Public hill, open at all times. Shops and restaurants at the top ke
 visit_minutes: {min: 30, typical: 60, max: 120}   # [E]
 child_friendly: true     # [E] the walk up is steep with stairs
 heat_sensitive: true     # [E] exposed hillside
-mobility_accessible: null   # [U] partial: reachable by car (author-reported); the walk up involves stairs
+accessibility: partial   # [U] reachable by car (author-reported); the walk up has stairs
 accessibility_note: "Reachable by car (author-reported). The walk up involves stairs; the official guide does not address accessibility."
 price_tier: free
 cost_note: "Visiting the hill is free."

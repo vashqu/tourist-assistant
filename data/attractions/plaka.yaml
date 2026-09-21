@@ -15,7 +15,7 @@ hours_note: "Public streets, open at all times. Individual shops, museums and re
 visit_minutes: {min: 45, typical: 90, max: 180}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: false    # [E]
-mobility_accessible: null   # [U] partial: author-reported; kept null until the schema can express partial
+accessibility: partial   # [U] author-reported: narrow stone-paved streets, independent navigation difficult for wheelchair users
 accessibility_note: "Only partially accessible: the streets are narrow and stone-paved, and independent navigation is difficult for wheelchair users (author-reported; the official guide describes narrow, stone-paved streets)."
 price_tier: free
 cost_note: "Walking the streets is free; museums and restaurants charge their own prices."

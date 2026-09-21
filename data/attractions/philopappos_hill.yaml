@@ -2,7 +2,7 @@
 # page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
 id: philopappos_hill
 name: Philopappos Hill (Hill of the Muses)
-type: park
+type: viewpoint
 area: Koukaki / Philopappou
 lat: 37.96720            # [G] heigit pelias, Philopappos Monument venue, 2026-09-21
 lon: 23.72140            # [G]
@@ -16,7 +16,7 @@ hours_note: "Public hill; the official page states no access times."
 visit_minutes: {min: 45, typical: 90, max: 150}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: false    # [E] pine and cypress shade on many paths [S]; the summit is exposed
-mobility_accessible: null   # [F] partial: rough stone paving; "predominantly step-free" but not fully accessible
+accessibility: partial   # [F] predominantly step-free but not fully accessible; rough stone paving
 accessibility_note: "The official accessible-routes page describes rough stone paving and a path that is predominantly step-free but not fully accessible; it has no accessibility recording for this site."
 price_tier: free         # [F] "Free entrance"
 cost_note: "Free entrance."

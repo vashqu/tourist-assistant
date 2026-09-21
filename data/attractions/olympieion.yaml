@@ -22,7 +22,7 @@ hours_note: "Seasonal hours; in winter (1 Nov to 31 Mar) it closes at 15:00, muc
 visit_minutes: {min: 20, typical: 30, max: 45}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: true     # [E] open-air site with little shade
-mobility_accessible: null   # unknown: official page lists amenities but no route or wheelchair details
+accessibility: unknown   # [F] official page lists amenities but no route or wheelchair details
 accessibility_note: "Amenities listed on the official page: shop, WC, 'Accessibility'. No route or wheelchair details given."
 price_tier: medium         # [F] see D5 tier definitions
 cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."

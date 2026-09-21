@@ -17,7 +17,7 @@ hours_note: "Open daily; closing time depends on the season. Reported closed or 
 visit_minutes: {min: 30, typical: 60, max: 90}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: true     # [E] open-air stadium with no shade on the track
-mobility_accessible: true   # [F] "track field and stoa are accessible to people with physical disabilities"
+accessibility: partial   # [F] only the track field and the stoa are stated to be accessible
 accessibility_note: "The official page states the track field and the stoa are accessible; disabled visitors and one companion enter free."
 price_tier: medium       # [F] full 12 EUR from 1 Oct 2025 (older sources quote 3 or 10 EUR: outdated)
 cost_note: "Full 12 EUR, reduced 6 EUR for students with ID; free for children under 6 and for disabled visitors with one companion (as of last_verified)."

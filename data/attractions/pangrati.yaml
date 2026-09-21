@@ -15,7 +15,7 @@ hours_note: "Public streets, open at all times. Individual cafes, restaurants an
 visit_minutes: {min: 45, typical: 90, max: 180}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: false    # [E] shaded squares and a semi-pedestrian street
-mobility_accessible: null   # unknown: not stated
+accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: free
 cost_note: "Walking the neighbourhood is free; cafes and restaurants charge their own prices."

@@ -60,10 +60,13 @@ def test_invalid_records_are_rejected(raw, label, mutate, message):
         Attraction.model_validate(broken)
 
 
-def test_unknown_accessibility_is_allowed_and_not_defaulted(raw):
-    raw["mobility_accessible"] = None
-    assert Attraction.model_validate(raw).mobility_accessible is None
-    del raw["mobility_accessible"]  # omitting the field must fail, not default to True
+def test_accessibility_must_be_stated_and_unknown_is_a_value(raw):
+    raw["accessibility"] = "unknown"
+    assert Attraction.model_validate(raw).accessibility == "unknown"
+    raw["accessibility"] = "yes"  # only full / partial / none / unknown
+    with pytest.raises(ValidationError):
+        Attraction.model_validate(raw)
+    del raw["accessibility"]  # omitting the field must fail: no silent default
     with pytest.raises(ValidationError):
         Attraction.model_validate(raw)
 

@@ -2,6 +2,7 @@
 id: heat_safety
 title: Staying safe in hot weather
 category: safety
+triggers: [heat]   # attached by code when the live forecast is extreme heat, or when the user asks about heat
 tags: [heat, hot, heatwave, summer, sun, midday, hydration, heatstroke, safety, children, elderly, sunscreen]
 summary: "Advice for hot days: avoid the midday sun, sightsee early or late, drink water regularly, and know the signs of heatstroke."   # embedded
 description: >-

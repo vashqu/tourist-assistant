@@ -22,7 +22,7 @@ hours_note: "Closed on Mondays. Hours differ between July-August and the rest of
 visit_minutes: {min: 45, typical: 75, max: 120}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: false    # [E] indoor
-mobility_accessible: null   # unknown: the official page states nothing; a search snippet mentions a stair seat lift (unverified)
+accessibility: unknown   # not stated (a search snippet mentions a stair seat lift; unverified)
 accessibility_note: "The official visitor page does not state accessibility information. Not verified."
 price_tier: low          # [F] general admission 10 EUR (see D5 tier definitions)
 cost_note: "Permanent exhibition 10 EUR, reduced 5 EUR; combined ticket 15 EUR / 8 EUR (as of last_verified). Free on the first Sunday of the month (Nov-Feb), 25 Mar, 18 May and 28 Oct; check the official site."

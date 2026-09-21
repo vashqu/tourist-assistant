@@ -96,7 +96,7 @@ class Attraction(BaseModel):
 
     id: str
     name: str
-    type: Literal["monument", "museum", "park", "neighbourhood", "food", "beach", "other"]
+    type: Literal["monument", "museum", "park", "viewpoint", "neighbourhood", "food", "beach", "other"]
     area: str
     lat: float
     lon: float
@@ -110,7 +110,8 @@ class Attraction(BaseModel):
     visit_minutes: VisitMinutes
     child_friendly: bool
     heat_sensitive: bool
-    mobility_accessible: bool | None  # None = unknown; never default to True (safety-relevant)
+    # No default on purpose: "unknown" must be stated explicitly and never silently become "partial" or "full".
+    accessibility: Literal["full", "partial", "none", "unknown"]
     accessibility_note: str
     price_tier: Literal["free", "low", "medium", "high"]
     cost_note: str
@@ -165,8 +166,9 @@ class PracticalNote(BaseModel):
     id: str
     title: str
     category: Literal["safety", "practical"]
+    triggers: list[Literal["heat", "rain", "storm", "cold", "wind"]] = Field(min_length=1)  # conditions that attach this note
     tags: list[str]
-    summary: str = Field(max_length=300)  # embedded together with title and tags
+    summary: str = Field(max_length=300)
     description: str  # injected into the LLM context
     source_id: str
     source_urls: list[str]  # notes often combine several sources

@@ -6,16 +6,16 @@ area: Vouliagmeni (Athens Riviera)
 lat: 37.81364            # [G] reverse lookup: venue "A' Plaz Vouliagmenis" near Posidonos/Apollonos; good to about +-200 m
 lon: 23.77768            # [G]
 setting: outdoor
-hours_type: unknown      # the official guide states no opening hours or season
+hours_type: unknown      # no official schedule; author-reported typical hours are only in hours_note (approximate and seasonal, so not encoded as hours_periods)
 hours_periods: []
 last_entry_minutes: 0
 closed_dates: []
 closed_movable: []
-hours_note: "Opening hours and season are not stated by the official Athens guide; check locally before travelling. The beach is on the coast, roughly 40 minutes from central Athens (per the guide, for Vouliagmeni)."
+hours_note: "Author-reported, not an official schedule: open daily year-round; in summer typically about 08:00 to 20:00 or 21:00, and in winter closing earlier, around late afternoon. The official Athens guide states no hours or season, so check locally before travelling. Roughly 40 minutes from central Athens (per the guide, for Vouliagmeni)."
 visit_minutes: {min: 90, typical: 180, max: 300}   # [E] excludes travel time
 child_friendly: true     # [E] the guide mentions a playground
 heat_sensitive: true     # [E]
-mobility_accessible: null   # unknown: not stated
+accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: low          # [F] 5 EUR entry
 cost_note: "5 EUR entry (official Athens guide, as of last_verified); check locally."

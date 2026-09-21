@@ -18,7 +18,7 @@ scheduled_events:
 visit_minutes: {min: 10, typical: 20, max: 45}   # [E] duration not stated by the source
 child_friendly: true     # [E]
 heat_sensitive: true     # [E] open square, little shade
-mobility_accessible: null   # unknown: not stated
+accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: free         # [E] the official page does not state a cost; watching from the street is widely reported as free
 cost_note: "Watching from the street is not ticketed (cost is not stated on the official page)."

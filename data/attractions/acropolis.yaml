@@ -76,7 +76,7 @@ hours_note: "Hours change several times between September and November. During e
 visit_minutes: {min: 90, typical: 120, max: 180}   # [E]
 child_friendly: true     # [E] suitable for older children; steep, uneven marble paths
 heat_sensitive: true     # [R] exposed marble, little shade
-mobility_accessible: true   # [F] partial: see note
+accessibility: partial   # [F] lift on the north side and accessible slopes; attendant advisable (see note)
 accessibility_note: "Official page: lift on the north side (about 300 m from the exit) to the plateau north of the Erechtheion; north and south slopes wheelchair accessible; assistance from an attendant is advisable. The rock has steep, uneven paths."
 price_tier: high         # [F] full 30 EUR (see D5 tier definitions)
 cost_note: "Full 30 EUR, reduced 15 EUR (as of last_verified). Free admission on select dates, including the last weekend of September (26-27 Sept 2026) and 28 Oct; check the official site."
