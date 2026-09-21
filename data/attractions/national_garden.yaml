@@ -1,0 +1,36 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate.
+id: national_garden
+name: National Garden
+type: park
+area: Syntagma / Historic Centre
+lat: 37.97360            # [G] heigit pelias, 2026-09-21; a centroid of a ~15 ha park, not an entrance
+lon: 23.73806            # [G]
+setting: outdoor
+hours_type: sunrise_sunset   # [F] "sunrise to sunset daily"; code takes sunrise/sunset from the weather API
+hours_periods: []
+last_entry_minutes: 0
+closed_dates: []
+closed_movable: []
+hours_note: "Open daily from sunrise to sunset; other sources quote fixed times, so the guide's wording is used."
+visit_minutes: {min: 30, typical: 45, max: 90}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E] shaded, but still outdoors
+mobility_accessible: true   # [F] guide states "wheelchair accessible"
+accessibility_note: "Described as wheelchair accessible by the official Athens guide; no route details given."
+price_tier: free         # [E] the guide page does not state admission; other sources say free, so treat as unconfirmed
+cost_note: "Believed free; the guide page does not state admission."
+requires_booking: false
+booking_url: null
+tags: [park, nature, shade, family, quiet]
+summary: "Large shaded public garden beside the Greek Parliament, a cool break in the city centre."   # embedded
+description: >-
+  The National Garden is a large public garden next to the Greek Parliament, laid out in the
+  19th century as a royal garden and opened to the public in the 20th. It has winding shaded
+  paths, ponds and a mix of native and exotic plants, and contains remains of an ancient Roman
+  mosaic floor. It is a low-effort, free place to rest between sights and is pleasant on warm
+  days because of the shade.
+  # [E] general description written by the author; not copied from a source.
+source_id: national_garden_official_01
+source_url: https://www.thisisathens.org/sights/national-garden
+verified: true
+last_verified: "2026-09-21"

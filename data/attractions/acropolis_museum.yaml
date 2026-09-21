@@ -1,0 +1,57 @@
+# Provenance key: [F] fetched from the source_url on last_verified; [G] HeiGIT geocoder;
+# [E] editorial estimate by the author (not a source fact); [R] recalled, unverified.
+id: acropolis_museum
+name: Acropolis Museum
+type: museum
+area: Makrygianni / Acropolis
+lat: 37.96846            # [G] heigit pelias, 2026-09-21 (one of two duplicate results; the other was ~250 m off)
+lon: 23.72845            # [G]
+setting: indoor
+hours_type: fixed
+hours_periods:           # [F] theacropolismuseum.gr/en/plan-your-visit
+  - from: "04-01"
+    to: "10-31"
+    hours:
+      mon: [["09:00", "17:00"]]
+      tue: [["09:00", "20:00"]]
+      wed: [["09:00", "20:00"]]
+      thu: [["09:00", "20:00"]]
+      fri: [["09:00", "22:00"]]   # page lists both "Tue-Sun 9-20" and "Fri 9-22"; read as Friday override
+      sat: [["09:00", "20:00"]]
+      sun: [["09:00", "20:00"]]
+  - from: "11-01"
+    to: "03-31"
+    hours:
+      mon: [["09:00", "17:00"]]
+      tue: [["09:00", "17:00"]]
+      wed: [["09:00", "17:00"]]
+      thu: [["09:00", "17:00"]]
+      fri: [["09:00", "22:00"]]
+      sat: [["09:00", "20:00"]]
+      sun: [["09:00", "20:00"]]
+last_entry_minutes: 30                       # [F]
+closed_dates: ["01-01", "05-01", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F]
+hours_note: "Seasonal hours; Friday open late. Special closures possible; check the official site."
+visit_minutes: {min: 60, typical: 90, max: 150}   # [E]
+child_friendly: true                         # [E]
+heat_sensitive: false                        # [E] air-conditioned
+mobility_accessible: true                    # [F]
+accessibility_note: "Ramps at all entrances, lifts and accessible WCs on all floors; wheelchairs can be borrowed at the Visitor Services Desk."
+price_tier: medium                           # [F] general 20 EUR, reduced 10 EUR
+cost_note: "General admission 20 EUR, reduced 10 EUR (as of last_verified); check the official site for current prices."
+requires_booking: false                      # [E] online tickets offered; page does not say they are mandatory
+booking_url: "https://etickets.theacropolismuseum.gr/?culture=en"   # [F] linked from the official page
+tags: [history, ancient, archaeology, sculpture, air-conditioned]
+summary: "Modern museum at the foot of the Acropolis holding the site's original sculptures, including the Parthenon Gallery."   # embedded
+description: >-
+  The Acropolis Museum is a modern archaeological museum next to the Acropolis, built to
+  house finds from the rock and its slopes. Its galleries are arranged so that visitors move
+  from the archaic period up to the Parthenon Gallery on the top floor, which is aligned with
+  the temple itself. Glass floors reveal an excavated ancient neighbourhood beneath the building.
+  It is fully indoor and air-conditioned, which makes it a good choice in midday heat or rain.
+  # [E] general description written by the author; not copied from a source.
+source_id: acropolis_museum_official_01
+source_url: https://www.theacropolismuseum.gr/en/plan-your-visit
+verified: true
+last_verified: "2026-09-21"

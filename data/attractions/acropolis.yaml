@@ -1,0 +1,97 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [U] stated by the author (user), not
+# machine-verified; [E] editorial estimate; [R] recalled, unverified.
+id: acropolis
+name: Acropolis of Athens
+type: monument
+area: Plaka / Acropolis
+lat: 37.97168            # [G] heigit pelias, 2026-09-21
+lon: 23.72572            # [G]
+setting: outdoor
+hours_type: fixed
+hours_periods:           # [F] hh.gr/en/destinations/acropolis-of-athens (Timetable); daily, same hours every weekday
+  - from: "04-01"
+    to: "08-31"
+    hours:
+      mon: [["08:00", "20:00"]]
+      tue: [["08:00", "20:00"]]
+      wed: [["08:00", "20:00"]]
+      thu: [["08:00", "20:00"]]
+      fri: [["08:00", "20:00"]]
+      sat: [["08:00", "20:00"]]
+      sun: [["08:00", "20:00"]]
+  - from: "09-01"
+    to: "09-15"
+    hours:
+      mon: [["08:00", "19:30"]]
+      tue: [["08:00", "19:30"]]
+      wed: [["08:00", "19:30"]]
+      thu: [["08:00", "19:30"]]
+      fri: [["08:00", "19:30"]]
+      sat: [["08:00", "19:30"]]
+      sun: [["08:00", "19:30"]]
+  - from: "09-16"
+    to: "09-30"
+    hours:
+      mon: [["08:00", "19:00"]]
+      tue: [["08:00", "19:00"]]
+      wed: [["08:00", "19:00"]]
+      thu: [["08:00", "19:00"]]
+      fri: [["08:00", "19:00"]]
+      sat: [["08:00", "19:00"]]
+      sun: [["08:00", "19:00"]]
+  - from: "10-01"
+    to: "10-15"
+    hours:
+      mon: [["08:00", "18:30"]]
+      tue: [["08:00", "18:30"]]
+      wed: [["08:00", "18:30"]]
+      thu: [["08:00", "18:30"]]
+      fri: [["08:00", "18:30"]]
+      sat: [["08:00", "18:30"]]
+      sun: [["08:00", "18:30"]]
+  - from: "10-16"
+    to: "10-31"
+    hours:
+      mon: [["08:00", "18:00"]]
+      tue: [["08:00", "18:00"]]
+      wed: [["08:00", "18:00"]]
+      thu: [["08:00", "18:00"]]
+      fri: [["08:00", "18:00"]]
+      sat: [["08:00", "18:00"]]
+      sun: [["08:00", "18:00"]]
+  - from: "11-01"
+    to: "03-31"
+    hours:
+      mon: [["08:00", "17:00"]]
+      tue: [["08:00", "17:00"]]
+      wed: [["08:00", "17:00"]]
+      thu: [["08:00", "17:00"]]
+      fri: [["08:00", "17:00"]]
+      sat: [["08:00", "17:00"]]
+      sun: [["08:00", "17:00"]]
+last_entry_minutes: 30   # official page says 20 min before closing; author and reseller pages say 30. 30 used (conservative).
+closed_dates: ["01-01", "03-25", "05-01", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F] page says "Easter Sunday" (assumed Orthodox)
+hours_note: "Hours change several times between September and November. During extreme heat, midday operating hours may be reduced case by case (author-reported; not stated on the official page). Check for announcements."
+visit_minutes: {min: 90, typical: 120, max: 180}   # [E]
+child_friendly: true     # [E] suitable for older children; steep, uneven marble paths
+heat_sensitive: true     # [R] exposed marble, little shade
+mobility_accessible: true   # [F] partial: see note
+accessibility_note: "Official page: lift on the north side (about 300 m from the exit) to the plateau north of the Erechtheion; north and south slopes wheelchair accessible; assistance from an attendant is advisable. The rock has steep, uneven paths."
+price_tier: high         # [F] full 30 EUR (see D5 tier definitions)
+cost_note: "Full 30 EUR, reduced 15 EUR (as of last_verified). Free admission on select dates, including the last weekend of September (26-27 Sept 2026) and 28 Oct; check the official site."
+requires_booking: true   # [E] a ticket is required; whether timed slots are mandatory is not stated on the timetable page (third-party pages say yes)
+booking_url: "https://tickets.hh.gr/en/venues/acropolis-of-athens-tickets"   # [U] given by the author as the official seller; automated fetch failed (redirect loop); platform is the Ministry of Culture / ODAP
+tags: [history, ancient, architecture, views, outdoor]
+summary: "The ancient citadel above Athens, home to the Parthenon and the Erechtheion."   # embedded
+description: >-
+  The Acropolis is the rocky citadel that dominates the centre of Athens and holds the
+  best-known monuments of ancient Greece, including the Parthenon, the Erechtheion with its
+  Caryatid porch and the Propylaia gateway. The climb is on steep, uneven marble, the site is
+  almost entirely exposed to sun and wind, and it can be very hot at midday in summer, so early
+  morning or late afternoon visits are more comfortable. It offers wide views across the city.
+  # [E] general description written by the author; not copied from a source.
+source_id: acropolis_official_01
+source_url: https://www.hh.gr/en/destinations/acropolis-of-athens/
+verified: true   # hours, closures, price and accessibility from official page; heat policy and booking link author-reported
+last_verified: "2026-09-21"

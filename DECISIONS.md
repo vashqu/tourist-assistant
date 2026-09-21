@@ -17,7 +17,7 @@ Raw material for the Technical Design Note (assignment section 11).
 - **Why this one:** project requirement; `uv.lock` gives reproducible installs. Python pinned to 3.12 via `.python-version`.
 - **What we gave up:** nothing material.
 
-## D2. LLM provider: Groq, two-tier model split
+## D2. LLM provider: Groq, two-tier model split (model IDs SUPERSEDED — see D2b)
 
 - **Options considered:** Anthropic Claude, OpenAI, local open-weights (Ollama), Groq-hosted Llama.
 - **Why this one:** Groq key already available; fast inference; hosted Llama models. Two tiers:
@@ -40,3 +40,69 @@ Raw material for the Technical Design Note (assignment section 11).
   - C) hybrid: LLM extracts structured intent/constraints → deterministic code validates and dispatches (RAG, weather, feasibility engine) → LLM writes prose from validated data only.
 - **Why this one:** (A) depends on the 8B model's tool-selection quality and enforces "must be live / must not be guessed" only via prompt wording. (B) is rigid for compound requests. (C) gives each boundary an owner: LLM = language understanding + prose; RAG = trusted facts; live API = weather; code = dispatch, time arithmetic, opening hours, validation. Predictable calls per turn (one 8B, one 70B).
 - **What we gave up:** more code than (A); extraction schema needs care; malformed JSON from the 8B model needs a validate-and-retry path; less "emergent" flexibility than a free agent.
+
+## D5. Knowledge base format: hybrid structured records + prose
+
+- **Options considered:** prose-only (scraped/Wikivoyage text); structured-only (JSON/YAML); hybrid.
+- **Why this one:** the feasibility engine needs exact fields (coordinates, opening hours, typical visit duration, indoor/outdoor, `last_verified`); RAG and the answer generator need prose. Each attraction is one record with both. Structured fields are read by ID lookup, never via similarity search.
+- **What we gave up:** hand-curation effort (~20–30 records to verify). Opening hours are static data with a `last_verified` date, not live — the answer must say so. Content is written/paraphrased by us; if Wikivoyage text is used, CC BY-SA attribution applies.
+
+## D6. Chunking: one document per attraction
+
+- **Options considered:** fixed-size overlapping chunks; per-attraction documents; hierarchical (attraction + sections).
+- **Why this one:** attractions are naturally discrete entities; a retrieval hit maps 1:1 to a bookable/plannable thing, which the itinerary engine needs. Avoids splitting a fact from its subject.
+- **What we gave up:** embedding model max sequence length (believed to be 128 tokens for paraphrase-multilingual-MiniLM-L12-v2 — verify) means the full prose can't be embedded. We embed a short retrieval text (name, one-line summary, tags, area) and store the full prose as the injected document. Neighbourhood/practical-info docs are separate, also one-per-doc.
+
+## D7. Vector store: Chroma (persistent, local)
+
+- **Options considered:** in-memory numpy; FAISS; Chroma.
+- **Why this one:** zero-infra, persists to disk, stores metadata alongside vectors and supports metadata filtering (e.g. type, indoor/outdoor) — useful for weather-driven alternatives. We pass our own sentence-transformers embeddings rather than Chroma's default embedder, so the model choice (D3) stays explicit.
+- **What we gave up:** another dependency vs a ~20-line numpy cosine search that would suffice at ~30 docs. Chosen for a credible "how this scales" story and metadata filtering.
+
+## D8. Attribution: source_id in metadata, cited by the generator, validated by code
+
+- **Options considered:** no citations; model-generated free-text source names; `source_id` in metadata injected into context blocks with explicit citation tags in the answer.
+- **Why this one:** each retrieved block is labelled with its `source_id`; the 70B model is instructed to cite using tags mapping to those IDs. A deterministic post-check parses tags and rejects any ID not in this turn's retrieved set (strip/fallback).
+- **What we gave up:** the post-check verifies that a cited ID *exists in context*, not that the cited chunk *supports the claim*. Claim-level support is measured in evaluation (LLM-judge / human review), not enforced at runtime.
+
+## D2b. Model IDs revised: gpt-oss-20b (step 1) / gpt-oss-120b (step 2)
+
+- **What happened:** smoke test with the user's Groq key returned 404 `model_not_found` for both `llama-3.1-8b-instant` and `llama-3.3-70b-versatile`. Listing the account's models (`client.models.list()`) showed neither is available; chat options were `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` and Groq's `compound` systems.
+- **Options considered:** (1) gpt-oss-20b + gpt-oss-120b; (2) qwen3.8-27b for both; (3) mixed families.
+- **Why this one:** keeps the D2 two-tier idea (small/cheap model for narrow extraction, large model for prose) within one model family. Both returned valid JSON in JSON mode (~0.5s) on a test extraction.
+- **What we gave up:** these are reasoning models (hidden thinking tokens count against limits/latency — measure). Groq's `compound` systems rejected: they call tools on their own, conflicting with D4 (code owns dispatch). Lesson: verify model IDs against the live model list, not docs/memory; make model IDs config, not constants.
+- **Observation to follow up:** on "I have five hours tomorrow and I don't want the museum" the 20b model labelled the intent `recommend`, not `itinerary`, with a loosely worded test prompt. Intent definitions in the real extraction prompt must be explicit and covered by eval cases.
+
+## D9. Travel times: HeiGIT / openrouteservice API (with straight-line fallback)
+
+- **Options considered:** (a) haversine distance × walking speed (no network, underestimates on hills/street layout); (b) routing API (HeiGIT-hosted openrouteservice, real street network, matrix endpoint gives all-pairs durations in one call); (c) precomputed pairwise matrix stored in the KB.
+- **Why this one:** user's choice. Real walking durations make the "geographically impossible itinerary" answer credible and map directly to the assignment's external-tool layer (maps/routing). The matrix endpoint returns durations for a set of attractions in one request.
+- **What we gave up / risks:** a network dependency and free-tier rate limits (unverified — check). Mitigations planned: cache matrix results on disk (attraction set is small and static), fall back to haversine × walking speed × detour factor if the API fails, and mark the result as an estimate to the user. Note ORS expects coordinates as [lon, lat] (easy to get backwards). Key goes in `.env` (name: `HEIGIT_API_KEY`), never committed.
+- **Boundary:** travel time is a deterministic tool result consumed by the feasibility engine; the LLM never estimates it.
+
+### D9 addendum — verified (2026-09-21)
+- Matrix endpoint `POST https://api.heigit.org/openrouteservice/v2/matrix/foot-walking` works with header `Authorization: <key>`; body `{"locations": [[lon, lat], ...], "metrics": ["duration","distance"]}`. Test: Acropolis→Syntagma = 1141 s / 1585 m.
+- Response header `x-ratelimit-limit: 500` (assumed daily, scope unverified) → cache aggressively (attraction set is static; one matrix call covers all pairs).
+- Response metadata requires attribution: "openrouteservice.org | OpenStreetMap contributors" — must appear in README/UI.
+
+## D5 addendum — schema additions (user-requested)
+- `price_tier`: coarse enum `free | low | medium | high` for filtering/preference matching. Explicitly *not* a live price; `cost_note` stays as free text.
+- `mobility_accessible` (bool): can a user with mobility constraints access it. Booleans are coarse (many sites are partly accessible), so an optional `accessibility_note` string carries nuance. Unknown → the record must say so rather than default to true (safety-relevant).
+- `requires_booking` (bool) and `booking_url` (nullable): `booking_url` holds the official direct booking link only. Rule (enforced by a load-time validator): `booking_url` may be non-null only if the record is `verified: true`; otherwise it stays null and the LLM prompt/UI omits any "book now" link. `requires_booking: true` with `booking_url: null` is valid ("booking needed, official link not confirmed").
+- `setting` stays a three-value enum (`indoor | outdoor | mixed`) — user decision.
+
+## D5 addendum 2 — schema changes from real data (2026-09-21)
+- `opening_hours` replaced by `hours_periods`: list of `{from: "MM-DD", to: "MM-DD", hours: {mon..sun: [[open, close]]}}`. Reason: fetched official data showed seasonal hours (Acropolis Museum has summer/winter tables; the Acropolis has ~6 periods, with three different closing times in Sept–Oct alone). A fixed weekday table would silently give wrong answers. The engine selects the period containing the plan's date; periods may wrap the year end (e.g. 11-01 → 03-31).
+- `hours_type: fixed | sunrise_sunset | always_open`. For `sunrise_sunset` (National Garden), the engine takes sunrise/sunset for the plan date from the weather API (Open-Meteo daily data) instead of stored times.
+- `closed_dates` (fixed MM-DD) and `closed_movable` (e.g. `orthodox_easter_sunday`, computed in code; dateutil supports Orthodox Easter).
+- `mobility_accessible` is nullable: `true | false | null` (unknown). Unknown must never default to true. Acropolis is `null` until an official source is checked.
+- Provenance comments per field in the YAML: [F] fetched, [G] geocoded, [E] editorial estimate, [R] recalled, [W] weak third-party. Records with any unconfirmed hours are `verified: false`.
+- Coordinates come from the HeiGIT Pelias geocoder (`https://api.heigit.org/pelias/v1/search`, same key; NOT under /openrouteservice/), cross-checked against recalled values (within ~20–45 m). Geocoder returns duplicates for the museum (one ~250 m off); pick the one agreeing with the second source. Parks are centroids, not entrances — routing snaps to nearest path; a known limitation.
+- Format: YAML (pyyaml), one file per attraction under `data/attractions/`.
+- Open finding (booking): `etickets.tap.gr` root returns a blank IIS page; `tickets.hh.gr` is the Ministry of Culture / ODAP "Hellenic Heritage" platform but the landing page does not confirm Acropolis tickets → `booking_url: null` until the author confirms a working official deep link.
+
+## D5 addendum 3 — price tiers, Acropolis verification (2026-09-21)
+- `price_tier` definition (general adult admission): `free` = 0; `low` ≤ 10 EUR; `medium` 11–25 EUR; `high` > 25 EUR. Acropolis Museum (20) = medium; Acropolis (30) = high. Tiers are for filtering/preference matching only; the answer must never present them as a live price.
+- Acropolis record verified from the official timetable page (hh.gr): six hour periods matched; closed dates extended (adds Mar 25, Dec 26); price 30/15 EUR; accessibility partial (lift on north side, attendant advisable) → `mobility_accessible: true` with note.
+- Source conflict recorded: official page says last entry 20 min before closing, author and reseller pages say 30. We use 30 (conservative for feasibility: safe under either rule). Lesson for interview: conflicting sources → pick the safe direction and record the conflict; do not silently choose.
+- Author-reported (not on the official page, marked [U]): heat-related midday reduction "case by case", and the booking URL `tickets.hh.gr/...` (fetch failed with redirect loop). Heat-related closures are announced ad hoc → cannot be in static data; the assistant must say hours may change in extreme heat and point to official announcements. Good candidate for the phase-4 weather scenario (high temperature ⇒ warn + shift outdoor stops to morning/evening, never claim the site is open at midday).
