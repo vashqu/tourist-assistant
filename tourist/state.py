@@ -155,6 +155,13 @@ def _end_after(day: date, start: time, minutes: int) -> time:
     return end.time() if end.date() == day else time(23, 59)
 
 
+def window_from(tw: TimeWindow | None, today: date) -> Window:
+    """The window a single message states, on its own (used to scope a question, never merged into the plan)."""
+    scratch = SessionState()
+    _merge_window(scratch, tw, today, TurnUpdate())
+    return scratch.window
+
+
 def resolve_window(state: SessionState, now: datetime) -> tuple[date, time, time] | Clarification:
     """Concrete (day, start, end) from the stored pieces, or the question to ask. Deterministic time arithmetic."""
     w, day = state.window, state.window.day or now.date()
@@ -304,7 +311,7 @@ def _apply_type_exclusions(state: SessionState, kb, up: TurnUpdate) -> None:
 
 # ---------- what the user sees, what the model sees, what the planner gets ----------
 
-def describe_state(state: SessionState, kb: dict[str, Attraction], update: TurnUpdate | None = None) -> str:
+def describe_state(state: SessionState, kb: dict[str, Attraction], update: TurnUpdate | None = None, show_plan: bool = True) -> str:
     """The restatement shown at the start of every reply, built by code so it cannot be reworded or omitted."""
     lines = []
     if update and update.changes:
@@ -328,7 +335,7 @@ def describe_state(state: SessionState, kb: dict[str, Attraction], update: TurnU
         prefs.append("no car")
     if prefs:
         lines.append("Preferences: " + "; ".join(prefs) + ".")
-    if state.plan_stops:
+    if state.plan_stops and show_plan:
         lines.append("Current plan: " + "  ".join(f"{i}. {kb[s].name}" for i, s in enumerate(state.plan_stops, 1)) + (f" (must-have: {', '.join(kb[s].name for s in state.must_have)})" if state.must_have else ""))
     if state.open_slots:
         lines.append(f"Still to fill: {len(state.open_slots)} stop(s).")

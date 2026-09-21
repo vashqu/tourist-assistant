@@ -36,6 +36,7 @@ class PlanRequest(BaseModel):
     stops: list[str]  # attraction ids proposed by the LLM, ranked by importance (last is dropped first)
     must_have: list[str] = []  # never dropped silently
     pace: Literal["fast", "normal", "relaxed"] = "normal"  # fast = min visit, normal = typical, relaxed = max
+    order_locked: list[str] = []  # stops that must keep this relative order (the plan the user has already seen)
 
 
 class Activity(BaseModel):
@@ -87,6 +88,7 @@ class _Ctx:
         self.kb, self.travel, self.weather, self.thresholds, self.day = kb, travel, weather, thresholds, req.day
         self.window_start = datetime.combine(req.day, req.start)
         self.window_end = datetime.combine(req.day, req.end)
+        self.locked = list(req.order_locked)
         self._hours: dict[str, tuple] = {}
 
     def hours(self, a: Attraction):
@@ -181,7 +183,10 @@ def _search(stops: list[str], minutes: dict[str, int], ctx: _Ctx) -> list[_Place
             if best["score"] is None or score < best["score"]:
                 best.update(score=score, placed=placed)
             return
+        next_locked = next((x for x in ctx.locked if x in remaining), None)
         for sid in remaining:
+            if sid in ctx.locked and sid != next_locked:
+                continue  # locked stops keep their relative order
             travel = 0 if last is None else ctx.travel.minutes(last, sid)
             arrive = t + timedelta(minutes=travel)
             result = _place(ctx.kb[sid], arrive, minutes[sid], ctx)
@@ -261,6 +266,8 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
         raise ValueError("must_have must be a subset of stops")
     if req.end <= req.start:
         raise ValueError("end must be after start")
+    if not set(req.order_locked) <= set(req.stops):
+        raise ValueError("order_locked must be a subset of stops")
     ctx = _Ctx(req, kb, travel, weather, thresholds or load_thresholds())
     pace_minutes = {"fast": "min", "normal": "typical", "relaxed": "max"}[req.pace]
     stops, dropped, notes = list(req.stops), [], []

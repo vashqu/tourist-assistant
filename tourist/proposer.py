@@ -203,10 +203,26 @@ def _slack(itinerary: Itinerary) -> int:
     return int((itinerary.window_end - last).total_seconds() // 60)
 
 
+def _replan(state: SessionState, kb, travel, weather, now, thresholds, lock: list[str]) -> Itinerary:
+    """Plan the state's stops; if some are already shown to the user (`lock`), keep their relative order unless
+    that would cost a stop or force shorter visits."""
+    request = to_plan_request(state, kb, now)
+    free = plan(request, kb, travel, weather, thresholds)
+    if len(lock) < 2:
+        return free
+    locked = plan(request.model_copy(update={"order_locked": lock}), kb, travel, weather, thresholds)
+    shortened = lambda it: any("shortened" in n for n in it.notes)
+    keep = len(locked.activities) >= len(free.activities) and not (shortened(locked) and not shortened(free))
+    return locked if keep else free
+
+
 def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retriever | None, travel: TravelTimes,
                weather: WeatherSnapshot | None, now: datetime, thresholds: WeatherThresholds | None = None,
                query: str | None = None) -> BuiltPlan:
-    """State -> proposals -> itinerary, refilling gaps that weather or closures leave. Works on a copy of the state."""
+    """State -> plan. A fresh plan is proposed to ~85% of the window and then topped up. An existing plan is kept as
+    it is (same stops, same relative order) and only its gaps are filled: slots opened by 'replace' or an
+    exclusion, and stops the planner had to drop. Every candidate is verified by the planner before it is accepted.
+    Works on a copy of the state."""
     s = state.model_copy(deep=True)
     window = resolve_window(s, now)
     if isinstance(window, Clarification):
@@ -215,49 +231,75 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
     minutes = int((datetime.combine(day, end) - datetime.combine(day, start)).total_seconds() // 60)
     pace = s.pace or "normal"
     built = BuiltPlan(s)
-    proposal = propose(s, kb, retriever, travel, minutes, pace, query=query)
-    built.notes += proposal.notes
-    apply_proposal(s, proposal)
-    if not s.plan_stops:
-        return built
-    fresh = not state.plan_stops  # only plans the proposer built are extended; a user's own list is never padded
-    itinerary = plan(to_plan_request(s, kb, now), kb, travel, weather, thresholds)
+    fresh = not s.plan_stops  # only plans the proposer built are topped up; a user's own list is never padded
+    if fresh:
+        s.open_slots = []
+        proposal = propose(s, kb, retriever, travel, minutes, pace, query=query)
+        built.notes += proposal.notes
+        apply_proposal(s, proposal)
+        if not s.plan_stops:
+            return built
+    shown = list(s.plan_stops)  # the order the user has seen (empty for a fresh plan)
+    itinerary = _replan(s, kb, travel, weather, now, thresholds, [] if fresh else shown)
     compressed = lambda it: any("shortened" in n for n in it.notes)
-    tried = {d.id for d in itinerary.dropped}  # never propose again something the planner already had to drop
-    pending = [d for d in itinerary.dropped if d.id not in s.must_have]  # gaps to fill, one addition each
+    tried = {d.id for d in itinerary.dropped} | {sl.replaces for sl in s.open_slots}
+    pending = [{"slot": sl, "name": kb[sl.replaces].name, "from_state": True} for sl in s.open_slots]
+    pending += [{"slot": Slot(replaces=d.id, setting="indoor" if "rain" in d.reason else None), "name": d.name,
+                 "from_state": False, "rain": "rain" in d.reason} for d in itinerary.dropped if d.id not in s.must_have]
     for _ in range(MAX_STOPS):
         slack = _slack(itinerary)
         must_have_failed = any(n.startswith("Cannot build") for n in itinerary.notes)  # not something to paper over
         if must_have_failed or slack < MIN_GAP_MINUTES or len(itinerary.activities) >= MAX_STOPS or not (pending or fresh):
             break
-        gap = pending[0] if pending else None
-        slot = Slot(replaces=gap.id, setting="indoor" if "rain" in gap.reason else None) if gap else None
-        current = s.model_copy(update={"plan_stops": [a.id for a in itinerary.activities], "open_slots": []})
-        ranked = _ranked(current, kb, retriever, travel, slot, tried, query, pace, None, built.notes)
+        item = pending[0] if pending else None
+        active = [a.id for a in itinerary.activities]
+        current = s.model_copy(update={"plan_stops": active, "open_slots": []})
+        ranked = _ranked(current, kb, retriever, travel, item["slot"] if item else None, tried, query, pace, None, built.notes)
         accepted = None
         for candidate, _score in ranked[:MAX_TRIES]:  # the planner verifies each candidate: hours, forecast, walking
             trial = current.model_copy(deep=True)
-            trial.plan_stops = trial.plan_stops + [candidate]
-            retry = plan(to_plan_request(trial, kb, now), kb, travel, weather, thresholds)
-            fits = candidate in [a.id for a in retry.activities] and len(retry.activities) > len(itinerary.activities)
-            if fits and not (compressed(retry) and not compressed(itinerary)):  # adding must not force shorter visits
+            trial.plan_stops = active + [candidate]
+            retry = _replan(trial, kb, travel, weather, now, thresholds, active)
+            fits = candidate in [a.id for a in retry.activities] and len(retry.activities) == len(active) + 1
+            if fits and not (compressed(retry) and not compressed(itinerary)):  # keep every stop, add one, no shorter visits
                 accepted = (candidate, trial, retry)
                 break
             tried.add(candidate)
         if accepted is None:
-            if slack >= 60:
-                built.notes.append("There is time left in your window, but I have no other places that fit and match your preferences.")
             break
         candidate, trial, retry = accepted
-        if gap:
-            built.notes.append(f"{kb[gap.id].name} did not fit" + (" because rain is forecast" if "rain" in gap.reason else "") + f", so I added {kb[candidate].name} instead.")
+        if item:
+            if item["from_state"]:
+                built.notes.append(f"I replaced {item['name']} with {kb[candidate].name}.")
+            else:
+                built.notes.append(f"{item['name']} did not fit" + (" because rain is forecast" if item.get("rain") else "") + f", so I added {kb[candidate].name} instead.")
             pending.pop(0)
-        else:
-            built.notes.append(f"There was time left, so I added {kb[candidate].name}.")
         s, itinerary = trial, retry
+    unfilled = [item for item in pending if item["from_state"]]
+    for item in unfilled:
+        setting = f" ({item['slot'].setting})" if item["slot"].setting else ""
+        built.notes.append(f"I could not find another place{setting} that fits your time and preferences to replace {item['name']}, so that gap stays open.")
+    if not unfilled and fresh and _slack(itinerary) >= 60:
+        built.notes.append("There is time left in your window, but I have no other places that fit and match your preferences.")
+    s.open_slots = [item["slot"] for item in unfilled]
     if itinerary.feasible:  # what the user is shown is what the state holds, in the planner's order
         s.plan_stops = [a.id for a in itinerary.activities]
         s.must_have = [m for m in s.must_have if m in s.plan_stops]
         s.show(s.plan_stops)
     built.state, built.itinerary = s, itinerary
     return built
+
+
+def suggest(state: SessionState, kb: dict[str, Attraction], retriever: Retriever | None, travel: TravelTimes,
+            query: str | None = None, n: int = 5) -> tuple[list[str], dict[str, list[str]], list[str]]:
+    """Top places for a 'what should I see?' question: same filters and ranking as a plan, no time budget, and no
+    walking penalty (there is no plan yet). Places already in the plan are left out."""
+    notes: list[str] = []
+    ranked = _ranked(state.model_copy(update={"plan_stops": []}), kb, retriever, travel, None, set(), query, "normal", None, notes)
+    ids = [i for i, _ in ranked if i not in state.plan_stops][:n]
+    return ids, {i: _why(state, kb[i], None, kb) for i in ids}, notes
+
+
+def explain_stops(state: SessionState, ids: list[str], kb: dict[str, Attraction], travel: TravelTimes) -> dict[str, list[str]]:
+    """Why each stop of a finished plan is there, as facts for the answer writer."""
+    return {pid: _why(state, kb[pid], _nearest(pid, ids[:i], travel), kb) for i, pid in enumerate(ids)}

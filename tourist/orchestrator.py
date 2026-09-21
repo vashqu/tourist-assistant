@@ -1,0 +1,299 @@
+"""One conversation turn, end to end (DECISIONS.md D22). Code owns every step except the two language jobs:
+
+  1. extract (LLM, small)   2. merge into the session state (code)   3. clarification? ask and stop (code)
+  4. dispatch by intent and gather blocks: plan / feasibility / suggestions / place facts / forecast / safety (code)
+  5. commentary over the validated facts (LLM, large; only when a block wants prose)
+  6. assemble: restatement + rendered blocks + checked commentary + sources (code)
+
+No plan is built from a half-understood message, chitchat and unsupported requests get canned replies without a
+model call, and if the writer fails the reply is still complete.
+"""
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, time
+
+from tourist.backstops import apply_backstops
+from tourist.extraction import Extraction, ExtractionFailed, ResolvedSources, resolve_sources
+from tourist.kb import notes_for
+from tourist.models import Attraction, PracticalNote
+from tourist.planner import plan
+from tourist.proposer import Retriever, build_plan, explain_stops, suggest
+from tourist.render import (forecast_summary, render_place_facts, render_plan, render_suggestions, sources_footer)
+from tourist.state import Clarification, SessionState, Window, apply_extraction, context_line, describe_state, resolve_window, to_plan_request, window_from
+from tourist.travel import TravelTimes
+from tourist.weather import WeatherSnapshot, WeatherThresholds, WeatherUnavailable, is_fresh
+from tourist.writer import validate_citations
+
+REPHRASE = "Sorry, I could not understand that. Could you say it another way?"
+UNAVAILABLE = "I am having trouble reaching my language model right now, so I could not read that. Nothing has changed; please try again in a moment."
+CHITCHAT = "You are welcome! Tell me how much time you have and what you enjoy, and I will build you an Athens plan."
+UNSUPPORTED = ("I can only help with visiting Athens: places from my curated guide, the live weather, and realistic plans. "
+               "I cannot book anything, cover other cities, or make up places. Ask me what to see, or tell me how much time you have.")
+PARTLY_UNSUPPORTED = "(I cannot help with the other part of your request: I only cover Athens sightseeing, weather and plans.)"
+NO_FORECAST = "I cannot reach the live forecast right now, so I cannot say what the weather will be. Please try again in a moment."
+NO_COVERAGE = "I do not have a forecast that covers that time; mine covers the next few days."
+TIME_PASSED = "That time has already passed today, so I cannot give a forecast for it. Ask me about later today or another day."
+NO_TRAIL_DATA = "I have no information about trail or route conditions, so please check locally before you go."
+
+
+@dataclass
+class Deps:
+    kb: dict[str, Attraction]
+    notes: dict[str, PracticalNote]
+    travel: TravelTimes
+    retriever: Retriever | None
+    fetch_weather: Callable[[], WeatherSnapshot]
+    extractor: Callable[[str, str], Extraction]  # (message, context line) -> Extraction; may raise ExtractionFailed
+    writer: Callable[[dict], str] | None
+    now: Callable[[], datetime]
+    thresholds: WeatherThresholds
+
+
+@dataclass
+class Session:
+    state: SessionState = field(default_factory=SessionState)
+    weather: WeatherSnapshot | None = None
+
+
+@dataclass
+class Block:
+    kind: str
+    text: str
+    facts: dict | None = None  # present only if the writer should comment on it
+    places: list[str] = field(default_factory=list)  # attraction ids this block used (for the sources line)
+    used_weather: bool = False
+    used_routing: bool = False
+
+
+@dataclass
+class TurnResult:
+    reply: str
+    kind: str  # clarification | canned | error | blocks
+    blocks: list[str] = field(default_factory=list)
+    extraction: Extraction | None = None
+    sources: ResolvedSources | None = None
+    clarifications: list[Clarification] = field(default_factory=list)
+    llm_calls: int = 0
+    cited: list[str] = field(default_factory=list)
+    invalid_citations: list[str] = field(default_factory=list)
+    backstops: list[str] = field(default_factory=list)  # what code had to fill in because the model left it out
+
+
+class _Turn:
+    def __init__(self, session: Session, ex: Extraction, deps: Deps, sources: ResolvedSources, work: SessionState, qwindow: Window):
+        self.session, self.ex, self.deps, self.sources, self.work = session, ex, deps, sources, work
+        self.qwindow = qwindow  # the time window as this message stated it: the scope of a question, not of the plan
+        self.now = deps.now()
+        self.weather: WeatherSnapshot | None = None
+        self.flags: set[str] = set()
+
+    # ----- shared inputs -----
+    def load_weather(self) -> None:
+        s, d = self.session, self.deps
+        if s.weather is None or not is_fresh(s.weather, d.thresholds, self.now):
+            try:
+                s.weather = d.fetch_weather()
+            except WeatherUnavailable:
+                s.weather = None
+        self.weather = s.weather
+
+    def window(self):
+        """(day, start, end) for weather-type questions, or None if the stated time cannot be used. If the message
+        stated no time at all, that day 08:00-20:00; a stated time that has passed is never swapped for another."""
+        found = resolve_window(self.work.model_copy(update={"window": self.qwindow}), self.now)
+        if not isinstance(found, Clarification):
+            return found
+        q = self.qwindow
+        if q.part_of_day or q.start or q.end or q.duration_minutes:
+            return None
+        return q.day or self.now.date(), time(8), time(20)
+
+    def forecast(self) -> tuple[str, set[str]] | str:
+        """(text, flags), or a plain sentence saying why there is no forecast."""
+        if self.weather is None:
+            return NO_FORECAST
+        window = self.window()
+        if window is None:
+            return TIME_PASSED
+        try:
+            return forecast_summary(self.weather, *window, self.deps.thresholds)
+        except WeatherUnavailable:
+            return NO_COVERAGE
+
+    # ----- blocks -----
+    def weather_block(self) -> Block:
+        result = self.forecast()
+        if isinstance(result, str):
+            return Block("weather", result)
+        text, flags = result
+        self.flags |= flags
+        advice = [n.description for n in notes_for(flags | set(self.ex.conditions_mentioned), self.deps.notes)]
+        return Block("weather", "\n".join([text, *advice]), used_weather=True)
+
+    def safety_block(self) -> Block:
+        flags = set(self.ex.conditions_mentioned)
+        result = self.forecast()
+        lines = []
+        if isinstance(result, str):
+            lines.append(result)
+        else:
+            lines.append(result[0])
+            flags |= result[1]
+        self.flags |= flags
+        if "storm" in flags:
+            verdict = "NOT ADVISED: a storm makes outdoor activity dangerous."
+        elif flags & {"heat", "rain", "wind", "cold"}:
+            verdict = "CAUTION: " + ", ".join(sorted(flags & {"heat", "rain", "wind", "cold"})) + " conditions call for care."
+        elif isinstance(result, str):
+            verdict = "I cannot check the conditions, so I cannot say it is safe."
+        else:
+            verdict = "The forecast shows no weather-related risk for that time."
+        lines.insert(0, "Safety check: " + verdict)
+        lines += [n.description for n in notes_for(flags, self.deps.notes)]
+        if any(m.role == "ask_about" for m in self.ex.place_mentions) or "hike" in " ".join(str(m.text) for m in self.ex.place_mentions).lower():
+            lines.append(NO_TRAIL_DATA)
+        return Block("safety", "\n".join(lines), used_weather=not isinstance(result, str))
+
+    def plan_block(self) -> Block | Clarification:
+        d = self.deps
+        built = build_plan(self.work, d.kb, d.retriever, d.travel, self.weather, self.now, d.thresholds, query=self.ex.search_query)
+        if built.clarification:
+            return built.clarification
+        self.work = built.state
+        it = built.itinerary
+        notes = list(dict.fromkeys([*built.notes, *(it.notes if it else [])]))
+        if it is None or not it.activities:
+            return Block("plan", "\n".join(notes) or "I could not put a plan together with those preferences.")
+        text = render_plan(it) + ("\nNotes:\n" + "\n".join(f"  - {n}" for n in notes) if notes else "")
+        why = explain_stops(self.work, [a.id for a in it.activities], d.kb, d.travel)
+        facts = {"kind": "plan", "stops": [{"name": d.kb[i].name, "why": why[i], "source_id": d.kb[i].source_id} for i in why]}
+        return Block("plan", text, facts, [a.id for a in it.activities], it.weather_status != "unverified", it.travel_source != "estimate")
+
+    def feasibility_block(self) -> Block | Clarification:
+        d, ids = self.deps, list(self.work.plan_stops)  # the scratch state holds only the places named in this message
+        if not ids:
+            return Clarification(kind="bad_reference", question="Which places do you want me to check? Please name them.")
+        request = to_plan_request(self.work, d.kb, self.now)
+        if isinstance(request, Clarification):
+            return request
+        strict = plan(request.model_copy(update={"must_have": ids}), d.kb, d.travel, self.weather, d.thresholds)
+        used_weather, used_routing = strict.weather_status != "unverified", strict.travel_source != "estimate"
+        if strict.feasible and not strict.dropped:
+            return Block("feasibility", "Yes, that fits:\n" + render_plan(strict), None, ids, used_weather, used_routing)
+        best = plan(request.model_copy(update={"must_have": []}), d.kb, d.travel, self.weather, d.thresholds)
+        text = "No, not all of those fit in that time.\n" + "\n".join(strict.notes)
+        if best.activities:
+            text += "\nWhat does fit:\n" + render_plan(best)
+        return Block("feasibility", text, None, ids, used_weather, used_routing)
+
+    def discover_block(self) -> Block:
+        d, w = self.deps, self.work
+        query = self.ex.search_query or " ".join([*w.interests, *w.wanted_types])
+        ids, reasons, notes = suggest(w, d.kb, d.retriever, d.travel, query)
+        if not ids:
+            return Block("suggestions", "I could not find places that match that. " + " ".join(notes))
+        w.show(ids)  # "the second one" now means the second suggestion
+        text = "Here are some places that match:\n" + render_suggestions(ids, d.kb) + "\nTell me which you would like, for example 'add the second one'."
+        facts = {"kind": "suggestions", "places": [{"name": d.kb[i].name, "summary": d.kb[i].summary, "why": reasons[i], "source_id": d.kb[i].source_id} for i in ids]}
+        return Block("suggestions", text, facts, ids)
+
+    def place_block(self) -> Block | Clarification:
+        pid = self.work.last_place
+        if pid is None:
+            return Clarification(kind="bad_reference", question="Which place do you mean?")
+        a = self.deps.kb[pid]
+        text = render_place_facts(a, self.qwindow.day or self.now.date(), self.qwindow.start, self.weather)
+        facts = {"kind": "place", "name": a.name, "area": a.area, "description": a.description, "source_id": a.source_id}
+        return Block("place", text, facts, [pid], self.weather is not None)
+
+
+def _ask(update_text: str, clarifications: list[Clarification]) -> str:
+    lines = [update_text] if update_text else []
+    lines.append("Before I go on, I need to check:")
+    for c in clarifications:
+        lines.append(f"  - {c.question}" + (" Options: " + "; ".join(c.options) + "." if c.options else ""))
+    return "\n".join(lines)
+
+
+def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
+    try:
+        ex = deps.extractor(message, context_line(session.state, deps.kb))
+    except ExtractionFailed:
+        return TurnResult(REPHRASE, "error", llm_calls=1)  # nothing is changed
+    except Exception:  # rate limit, network, provider error: never let the model API take the conversation down
+        return TurnResult(UNAVAILABLE, "error", llm_calls=1)
+    ex, backstops = apply_backstops(ex, message, has_plan=bool(session.state.plan_stops))
+    sources, intents = resolve_sources(ex), set(ex.intents)
+    if intents <= {"chitchat", "unsupported"}:  # no model call for these: cheap, and nothing to inject into
+        return TurnResult(UNSUPPORTED if "unsupported" in intents else CHITCHAT, "canned", extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
+
+    checking_only = "check_feasibility" in intents and not intents & {"plan_itinerary", "modify_itinerary"}
+    work = session.state.model_copy(deep=True)
+    if checking_only:  # "can I visit X and Y before 17:00?" is a question: it must not rewrite the plan
+        work.plan_stops, work.must_have, work.open_slots = [], [], []
+    update = apply_extraction(work, ex, deps.kb, deps.now().date())
+    qwindow = work.window.model_copy(deep=True)
+    if not intents & {"plan_itinerary", "modify_itinerary"} and not checking_only:
+        stated = window_from(ex.constraints.time_window, deps.now().date())
+        if stated != Window():  # a question's scope comes from what THIS message said, not from the plan
+            qwindow = stated
+        work.window = session.state.window.model_copy(deep=True)  # "will it rain tonight?" must not change the plan's window
+    if update.clarifications:  # question only: no plan, no writer call, nothing guessed
+        if not checking_only:
+            session.state = work  # the resolvable parts of the message are kept
+        return TurnResult(_ask("" if checking_only else describe_state(work, deps.kb, update), update.clarifications), "clarification", extraction=ex,
+                          sources=sources, clarifications=update.clarifications, llm_calls=1, backstops=backstops)
+
+    turn = _Turn(session, ex, deps, sources, work, qwindow)
+    if "weather" in sources.final:
+        turn.load_weather()
+    blocks: list[Block] = []
+    builders = []
+    if "weather" in intents:
+        builders.append(turn.weather_block)
+    if "safety" in intents:
+        builders.append(turn.safety_block)
+    if intents & {"plan_itinerary", "modify_itinerary"}:
+        builders.append(turn.plan_block)
+    if checking_only:
+        builders.append(turn.feasibility_block)
+    if "discover" in intents:
+        builders.append(turn.discover_block)
+    if "ask_about_place" in intents:
+        builders.append(turn.place_block)
+    for build in builders:
+        made = build()
+        if isinstance(made, Clarification):  # e.g. a plan without a time window
+            if not checking_only:
+                session.state = turn.work
+            return TurnResult(_ask("" if checking_only else describe_state(turn.work, deps.kb, update), [made]), "clarification", extraction=ex, sources=sources,
+                              clarifications=[made], llm_calls=1, backstops=backstops)
+        blocks.append(made)
+
+    # a question about places ("can I see X and Y?") changes nothing, so it restates nothing: the scratch state must not leak
+    restatement = "" if checking_only else describe_state(turn.work, deps.kb, update, show_plan=not any(b.kind == "plan" for b in blocks))
+    parts = [restatement, *[b.text for b in blocks]]
+    result = TurnResult("", "blocks", blocks=[b.kind for b in blocks], extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
+    prose = [b for b in blocks if b.facts]
+    if prose and deps.writer is not None:
+        allowed = {deps.kb[i].source_id: deps.kb[i].name for b in blocks for i in b.places}
+        facts = {"USER_MESSAGE": message[:300], "FACTS": {"blocks": [b.facts for b in prose], "sources": allowed}}
+        try:
+            comment, cited, invalid = validate_citations(deps.writer(facts), set(allowed))
+            result.llm_calls += 1
+            result.cited, result.invalid_citations = cited, invalid
+            if comment:
+                parts.append(comment)
+        except Exception:  # the reply is complete without commentary
+            parts.append("(I could not add commentary just now, but the details above are complete.)")
+    if "unsupported" in intents:
+        parts.append(PARTLY_UNSUPPORTED)
+    places = [deps.kb[i] for i in dict.fromkeys(i for b in blocks for i in b.places)]
+    footer = sources_footer(places, any(b.used_weather for b in blocks), any(b.used_routing for b in blocks),
+                            [n.title + " (" + ", ".join(n.source_urls) + ")" for n in notes_for(turn.flags, deps.notes)])
+    if footer:
+        parts.append(footer)
+    if not checking_only:
+        session.state = turn.work
+    result.reply = "\n\n".join(p for p in parts if p)
+    return result
