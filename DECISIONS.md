@@ -247,3 +247,7 @@ Raw material for the Technical Design Note (assignment section 11).
 - **Failure modes handled:** retriever raises or is absent → ranked by importance only, with a note; nothing eligible → "could not find places that match your preferences", no itinerary; missing time → clarification, no plan.
 - **Open policy question:** wheelchair = `full` only leaves three places (Acropolis Museum, National Garden, NAM). The Acropolis (lift, "attendant advisable") is `partial` and excluded from *proposals*, though a user can still name it and get a warning. Conservative on purpose (safety); to be confirmed by the author.
 - **Not built:** the turn orchestrator that calls extraction → `apply_extraction` → `build_plan` → answer; no ordering of stops by geography beyond the planner's search; `importance` is editorial and unvalidated; no diversity rule (three museums in a row is allowed); proposals ignore opening hours until the planner verifies them.
+
+### D21 addendum — confirmed by the author
+- **Wheelchair policy:** only `accessibility: full` places are ever proposed to a wheelchair user (conservative on purpose: safety over choice). Consequence accepted: three places qualify today (Acropolis Museum, National Garden, NAM), so such plans are short and say so. A user can still name a `partial` place explicitly and gets a warning.
+- **Editorial `importance` ratings** (3 = Acropolis, Acropolis Museum, Ancient Agora, NAM; 2 = major; 1 = niche) reviewed and accepted as calibrated.
