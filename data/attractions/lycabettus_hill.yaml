@@ -3,6 +3,7 @@
 id: lycabettus_hill
 name: Lycabettus Hill
 aliases: ["Lycabettus", "Mount Lycabettus", "Lykavittos"]   # names a visitor might use; must be unique across places
+importance: 2   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: viewpoint
 area: Kolonaki
 lat: 37.98190            # [G] heigit pelias, "Mount Lycabettus" venue (summit), 2026-09-21

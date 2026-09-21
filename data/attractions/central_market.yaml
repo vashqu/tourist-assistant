@@ -2,6 +2,7 @@
 id: central_market
 name: Athens Central Market (Varvakios Agora)
 aliases: ["Central Market", "Varvakios", "Athens Central Market"]   # names a visitor might use; must be unique across places
+importance: 1   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: food
 area: Athinas / Omonia
 lat: 37.97987            # [G] reverse lookup at this point returns market vendors within ~20 m; the market itself is not a geocoder venue

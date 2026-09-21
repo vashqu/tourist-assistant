@@ -103,6 +103,7 @@ class Attraction(BaseModel):
     id: str
     name: str
     aliases: list[str] = []  # other names visitors use; resolved by tourist.places
+    importance: Literal[1, 2, 3]  # editorial ranking used by the proposer when there are no interests
     type: PlaceType
     area: str
     lat: float

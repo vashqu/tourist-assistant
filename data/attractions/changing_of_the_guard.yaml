@@ -2,6 +2,7 @@
 id: changing_of_the_guard
 name: Changing of the Guard at Syntagma (Evzones)
 aliases: ["Changing of the Guard", "Evzones", "the guards at Syntagma"]   # names a visitor might use; must be unique across places
+importance: 1   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: other
 area: Syntagma
 lat: 37.97531            # [G] heigit pelias, Syntagma square venue, 2026-09-21 (the Tomb is at the Parliament, on the square)

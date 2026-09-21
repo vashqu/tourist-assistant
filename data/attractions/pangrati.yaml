@@ -2,6 +2,7 @@
 id: pangrati
 name: Pangrati
 aliases: ["Pangrati"]   # names a visitor might use; must be unique across places
+importance: 1   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: neighbourhood
 area: Pangrati
 lat: 37.97009            # [G] heigit pelias (neighbourhood centroid), 2026-09-21

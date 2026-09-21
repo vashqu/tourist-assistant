@@ -3,6 +3,7 @@
 id: roman_agora
 name: Roman Agora of Athens
 aliases: ["Roman Agora"]   # names a visitor might use; must be unique across places
+importance: 2   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: monument
 area: Plaka / Monastiraki
 lat: 37.97419            # [G] heigit pelias, 2026-09-21

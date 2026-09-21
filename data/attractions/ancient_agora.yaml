@@ -3,6 +3,7 @@
 id: ancient_agora
 name: Ancient Agora of Athens
 aliases: ["Ancient Agora", "Agora of Athens"]   # names a visitor might use; must be unique across places
+importance: 3   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: monument
 area: Monastiraki / Thiseio
 lat: 37.97453            # [G] heigit pelias, 2026-09-21

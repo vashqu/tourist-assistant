@@ -2,6 +2,7 @@
 id: akti_vouliagmeni
 name: Akti Vouliagmeni (Vouliagmeni Municipal Beach)
 aliases: ["Akti Vouliagmeni", "Vouliagmeni Beach"]   # names a visitor might use; must be unique across places
+importance: 1   # [E] editorial: 3 = headline sight for a first visit, 2 = major, 1 = niche or specialised; only used to rank when the user gave no interests
 type: beach
 area: Vouliagmeni (Athens Riviera)
 lat: 37.81364            # [G] reverse lookup: venue "A' Plaz Vouliagmenis" near Posidonos/Apollonos; good to about +-200 m
