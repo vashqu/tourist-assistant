@@ -10,6 +10,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+# Shared vocabularies: the extraction schema (tourist/extraction.py) reuses these so the LLM's output space and the
+# knowledge base can never drift apart.
+PlaceType = Literal["monument", "museum", "park", "viewpoint", "neighbourhood", "food", "beach", "other"]
+PriceTier = Literal["free", "low", "medium", "high"]
+Setting = Literal["indoor", "outdoor", "mixed"]
+Condition = Literal["heat", "rain", "storm", "cold", "wind"]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _MMDD = re.compile(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
@@ -96,11 +102,11 @@ class Attraction(BaseModel):
 
     id: str
     name: str
-    type: Literal["monument", "museum", "park", "viewpoint", "neighbourhood", "food", "beach", "other"]
+    type: PlaceType
     area: str
     lat: float
     lon: float
-    setting: Literal["indoor", "outdoor", "mixed"]
+    setting: Setting
     hours_type: Literal["fixed", "sunrise_sunset", "always_open", "unknown"]  # unknown = source states no hours
     hours_periods: list[HoursPeriod]
     last_entry_minutes: int = Field(ge=0)
@@ -113,7 +119,7 @@ class Attraction(BaseModel):
     # No default on purpose: "unknown" must be stated explicitly and never silently become "partial" or "full".
     accessibility: Literal["full", "partial", "none", "unknown"]
     accessibility_note: str
-    price_tier: Literal["free", "low", "medium", "high"]
+    price_tier: PriceTier
     cost_note: str
     requires_booking: bool
     booking_url: str | None
@@ -166,7 +172,7 @@ class PracticalNote(BaseModel):
     id: str
     title: str
     category: Literal["safety", "practical"]
-    triggers: list[Literal["heat", "rain", "storm", "cold", "wind"]] = Field(min_length=1)  # conditions that attach this note
+    triggers: list[Condition] = Field(min_length=1)  # conditions that attach this note
     tags: list[str]
     summary: str = Field(max_length=300)
     description: str  # injected into the LLM context

@@ -3,9 +3,12 @@ checks every constraint and repairs the plan. Nothing here calls an LLM. See DEC
 
 Search: depth-first over orderings with pruning (exact, so it always finds the best feasible ordering; 8 stops max).
 Repair: (1) drop stops that can never fit (closed, no dry window, outside the window) unless must-have;
-(2) search at the requested pace; (3) search with every visit shortened to its minimum; (4) drop the
-lowest-priority non-must-have stop and start again. "Reorder" is inside every search.
+(2) for k = 0, 1, 2 ... stops dropped: search at the requested pace, then with every visit shortened to its
+minimum, over every k-subset of droppable stops, cheapest first, where dropping a higher-priority stop costs more.
+The first feasible plan therefore drops the fewest stops, and among those the lowest-priority ones.
+"Reorder" is inside every search.
 """
+import itertools
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Literal
@@ -16,10 +19,13 @@ from pydantic import BaseModel
 from tourist.models import WEEKDAYS, Attraction
 from tourist.travel import TravelTimes
 from tourist.weather import (WeatherSnapshot, WeatherThresholds, WeatherUnavailable, conditions_between,
-                             load_thresholds, sunrise_sunset)
+                             fetch_snapshot, load_thresholds, sunrise_sunset)
 
 MAX_STOPS = 8  # depth-first search stays instant at this size
-MAX_WAIT_MINUTES = 60  # arriving early and waiting for opening is fine, up to this long
+MAX_WAIT_MINUTES = 60  # RULE 1: waiting for a site to open is fine up to this long; more makes the slot infeasible
+RAIN_BLOCKED_SETTINGS = {"outdoor"}  # RULE 2: rain blocks or re-plans outdoor stops only; indoor stops ignore rain
+RAIN_NOTE_SETTINGS = {"mixed"}  # ... mixed stops are kept but get a "partly outdoors, bring an umbrella" note
+WEATHER_SENSITIVE_SETTINGS = RAIN_BLOCKED_SETTINGS | RAIN_NOTE_SETTINGS
 GRID_MINUTES = 15  # step used when asking "could this stop fit at any time in the window?"
 
 
@@ -60,7 +66,9 @@ class Itinerary(BaseModel):
     notes: list[str]
     feasible: bool
     travel_source: str
-    weather_checked: bool
+    # RULE 3: "checked" = forecast covered every weather-sensitive stop; "partial" = some stops could not be
+    # checked; "unverified" = no forecast (API down, no coverage): the plan is still produced, never assumed dry.
+    weather_status: Literal["checked", "partial", "unverified"]
 
 
 @dataclass
@@ -116,19 +124,26 @@ def opening_intervals(a: Attraction, day: date, weather: WeatherSnapshot | None 
     return whole_day, None, None  # always_open
 
 
-def _weather_block(a: Attraction, start: datetime, end: datetime, ctx: _Ctx) -> tuple[str | None, bool]:
-    """(reason the visit is blocked by weather or None, whether the forecast could be checked)."""
+def _flags(ctx: _Ctx, start: datetime, end: datetime) -> set[str] | None:
+    """Weather condition flags for [start, end), or None when they cannot be checked (never 'assume dry')."""
     if ctx.weather is None:
-        return None, False
+        return None
     try:
-        flags = conditions_between(ctx.weather, start, end, ctx.thresholds)
+        return conditions_between(ctx.weather, start, end, ctx.thresholds)
     except WeatherUnavailable:
-        return None, False
-    if a.setting == "outdoor" and "rain" in flags:
-        return "rain is forecast during the visit", True
+        return None
+
+
+def _weather_block(a: Attraction, start: datetime, end: datetime, ctx: _Ctx) -> str | None:
+    """Reason the weather blocks this visit, or None (also None when the weather could not be checked)."""
+    flags = _flags(ctx, start, end)
+    if flags is None:
+        return None
+    if a.setting in RAIN_BLOCKED_SETTINGS and "rain" in flags:
+        return "rain is forecast during the visit"
     if a.heat_sensitive and "heat" in flags:
-        return "extreme heat is forecast during the visit", True
-    return None, True
+        return "extreme heat is forecast during the visit"
+    return None
 
 
 def _place(a: Attraction, arrive: datetime, minutes: int, ctx: _Ctx, weather: bool = True) -> tuple[datetime, datetime] | str:
@@ -146,7 +161,7 @@ def _place(a: Attraction, arrive: datetime, minutes: int, ctx: _Ctx, weather: bo
             reason = f"does not fit before it closes at {close:%H:%M}"
         elif end > ctx.window_end:
             reason = "does not fit in your time window"
-        elif weather and (blocked := _weather_block(a, start, end, ctx)[0]):
+        elif weather and (blocked := _weather_block(a, start, end, ctx)):
             reason = blocked
         else:
             return start, end
@@ -189,7 +204,7 @@ def _why_never(sid: str, ctx: _Ctx) -> str | None:
             if not isinstance(_place(a, t, minutes, ctx, weather=use_weather), str):
                 if use_weather:
                     return None  # fits somewhere
-                cause = "rain" if a.setting == "outdoor" else "extreme heat"
+                cause = "rain" if a.setting in RAIN_BLOCKED_SETTINGS else "extreme heat"
                 return f"it is an outdoor stop and {cause} is forecast whenever it could fit in your window"
             t += timedelta(minutes=GRID_MINUTES)
     intervals, _, closed = ctx.hours(a)
@@ -201,23 +216,22 @@ def _why_never(sid: str, ctx: _Ctx) -> str | None:
 
 
 def _build(ctx: _Ctx, placed: list[_Placed], dropped: list[Dropped], notes: list[str]) -> Itinerary:
-    activities, weather_checked, unchecked, prev = [], False, [], None
+    activities, sensitive, unchecked, prev = [], 0, [], None
     for p in placed:
         a = ctx.kb[p.id]
         estimated = prev is not None and ctx.travel.is_estimate(prev.id, p.id)
         act_notes = []
-        if ctx.hours(a)[1]:
-            act_notes.append(ctx.hours(a)[1][0].upper() + ctx.hours(a)[1][1:] + ".")
-        if prev is not None and p.travel and ctx.weather is not None:
-            try:
-                if "rain" in conditions_between(ctx.weather, prev.end, p.arrive, ctx.thresholds):
-                    act_notes.append(f"The walk here from {ctx.kb[prev.id].name} ({p.travel} min) is expected to be in rain: bring an umbrella.")
-            except WeatherUnavailable:
-                pass
-        checked = _weather_block(a, p.start, p.end, ctx)[1]
-        weather_checked |= checked
-        if not checked and a.setting == "outdoor":
-            unchecked.append(a.name)
+        if unconfirmed := ctx.hours(a)[1]:
+            act_notes.append(unconfirmed[0].upper() + unconfirmed[1:] + ".")
+        if prev is not None and p.travel and "rain" in (_flags(ctx, prev.end, p.arrive) or set()):
+            act_notes.append(f"The walk here from {ctx.kb[prev.id].name} ({p.travel} min) is expected to be in rain: bring an umbrella.")
+        if a.setting in WEATHER_SENSITIVE_SETTINGS or a.heat_sensitive:
+            sensitive += 1
+            flags = _flags(ctx, p.start, p.end)
+            if flags is None:
+                unchecked.append(a.name)
+            elif a.setting in RAIN_NOTE_SETTINGS and "rain" in flags:
+                act_notes.append("Partly outdoors: rain is forecast during this visit; bring an umbrella.")
         activities.append(Activity(id=p.id, name=a.name, setting=a.setting, arrive=p.arrive, start=p.start, end=p.end,
                                    travel_minutes=p.travel, travel_estimated=estimated, wait_minutes=p.wait, notes=act_notes))
         prev = p
@@ -225,12 +239,16 @@ def _build(ctx: _Ctx, placed: list[_Placed], dropped: list[Dropped], notes: list
     if any(x.travel_estimated for x in activities):
         notes.append("Some walking times are estimates from straight-line distance (routing was unavailable); real walks may take longer, especially uphill.")
     if ctx.weather is None:
+        status = "unverified"
         notes.append("No weather forecast was available, so outdoor stops were not checked against rain or heat.")
-    elif unchecked:
+    elif not unchecked:
+        status = "checked"
+    else:
+        status = "unverified" if len(unchecked) == sensitive else "partial"
         notes.append("The forecast does not cover the time of: " + ", ".join(unchecked) + "; rain and heat were not checked for them.")
     return Itinerary(day=ctx.day, window_start=ctx.window_start, window_end=ctx.window_end, activities=activities,
                      dropped=dropped, notes=notes, feasible=bool(activities), travel_source=ctx.travel.source,
-                     weather_checked=weather_checked)
+                     weather_status=status)
 
 
 def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
@@ -260,20 +278,45 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
             if sid in req.must_have:
                 return failure([sid], reason)
             drop(sid, reason)
-    while stops:
-        for compressed in (False, True):
-            minutes = {s: getattr(kb[s].visit_minutes, "min" if compressed else pace_minutes) for s in stops}
-            if compressed and minutes == {s: getattr(kb[s].visit_minutes, pace_minutes) for s in stops}:
-                continue  # already at minimum, nothing to shrink
-            if placed := _search(stops, minutes, ctx):
-                if compressed:
-                    notes.append("Visits were shortened to their minimum time to fit your window.")
-                return _build(ctx, placed, dropped, notes)
-        candidates = [s for s in reversed(stops) if s not in req.must_have]
-        if not candidates:
-            return failure(stops, "together they do not fit your time window and opening hours")
-        drop(candidates[0], "dropped to make the rest fit your time window and opening hours (lowest priority)")
+    rank = {sid: i for i, sid in enumerate(req.stops)}  # 0 = highest priority
+    droppable = [sid for sid in stops if sid not in req.must_have]
+    window_minutes = (ctx.window_end - ctx.window_start).total_seconds() / 60
+    for k in range(len(droppable) + 1):  # fewest drops first
+        # dropping a higher-priority stop costs more, so ties keep the important stops
+        subsets = sorted(itertools.combinations(droppable, k), key=lambda ds: sum(len(req.stops) - rank[d] for d in ds))
+        for dropset in subsets:  # priority dominates: try each drop set at full length, then compressed
+            keep = [sid for sid in stops if sid not in dropset]
+            if not keep or sum(kb[sid].visit_minutes.min for sid in keep) > window_minutes:
+                continue  # cheap lower bound: even minimum visits do not fit
+            for compressed in (False, True):  # k = 0 tries compression before any stop is dropped
+                minutes = {sid: getattr(kb[sid].visit_minutes, "min" if compressed else pace_minutes) for sid in keep}
+                if compressed and minutes == {sid: getattr(kb[sid].visit_minutes, pace_minutes) for sid in keep}:
+                    continue  # already at minimum, nothing to shrink
+                if placed := _search(keep, minutes, ctx):
+                    for sid in sorted(dropset, key=lambda d: -rank[d]):  # lowest priority first
+                        drop(sid, "dropped to fit your time window and opening hours (the fewest possible stops were dropped, lowest priority first)")
+                    if compressed:
+                        notes.append("Visits were shortened to their minimum time to fit your window.")
+                    return _build(ctx, placed, dropped, notes)
+    if kept_must := [sid for sid in stops if sid in req.must_have]:
+        return failure(kept_must, "together they do not fit your time window and opening hours")
+    for sid in list(stops):  # nothing fits: still say why each one was left out
+        why = _place(kb[sid], ctx.window_start, kb[sid].visit_minutes.min, ctx)
+        drop(sid, why if isinstance(why, str) else "it could not be fitted into your time window and opening hours")
     return _build(ctx, [], dropped, ["None of the requested places can be visited in this window."])
+
+
+def plan_live(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes, fetch=fetch_snapshot) -> Itinerary:
+    """Plan with the live forecast. If the forecast cannot be fetched or validated the plan is still produced,
+    flagged weather_status == 'unverified' with the reason: it never crashes and never assumes clear skies."""
+    try:
+        snapshot, reason = fetch(), None
+    except WeatherUnavailable as e:
+        snapshot, reason = None, str(e)
+    itinerary = plan(req, kb, travel, snapshot)
+    if reason:
+        itinerary.notes.insert(0, f"The live forecast could not be used ({reason}).")
+    return itinerary
 
 
 def format_itinerary(it: Itinerary) -> str:
