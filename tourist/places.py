@@ -12,6 +12,8 @@ from typing import Literal
 from tourist.models import Attraction
 
 _STOPWORDS = {"the", "of", "in", "at", "a", "an", "to", "and"}
+# words that describe how a place is used or what it is, not which place it is ("the Lycabettus trail", "the Acropolis area")
+_DESCRIPTORS = {"trail", "path", "route", "walk", "hike", "hiking", "area", "site", "sight", "spot", "place", "district", "surroundings", "vicinity"}
 
 
 def normalize(text: str) -> str:
@@ -89,6 +91,9 @@ def resolve_place(text: str, kb: dict[str, Attraction], prefer: list[str] | tupl
             fixed = set(fixed_words)
             candidates = [a.id for a in kb.values() if any(fixed <= _tokens(n) for n in _names(a))]
     if not candidates:
+        stripped = [w for w in normalize(text).split() if w not in _STOPWORDS and w not in _DESCRIPTORS]
+        if stripped and len(stripped) < len([w for w in normalize(text).split() if w not in _STOPWORDS]):
+            return resolve_place(" ".join(stripped), kb, prefer)  # no descriptors left, so this cannot recurse again
         return Resolution("unknown")
     if len(candidates) == 1:
         return Resolution("resolved", candidates)

@@ -93,3 +93,18 @@ def test_ambiguity_is_still_reported_after_a_correction(kb):
 def test_two_letter_differences_are_deliberately_not_corrected(kb):
     """'Stadion' is two edits from 'stadium': a foreign spelling, not a typo. Loosening this invites wrong matches, so we ask."""
     assert resolve_place("Panathenaic Stadion", kb).status == "unknown"
+
+
+# ---- descriptive words: found by the evaluation (S-01) ----
+
+@pytest.mark.parametrize("text, expected", [("Lycabettus trail", "lycabettus_hill"), ("the Acropolis area", "acropolis"), ("the Olympieion site", "olympieion"),
+                                            ("Philopappos hiking route", "philopappos_hill")])
+def test_descriptive_words_do_not_stop_a_place_from_resolving(kb, text, expected):
+    """The real model wrote 'Lycabettus trail' for the storm-hike question and the assistant answered 'I do not have it in my data'."""
+    r = resolve_place(text, kb)
+    assert r.status == "resolved" and r.ids == [expected]
+
+
+@pytest.mark.parametrize("text", ["hiking trail", "the route", "Parthenon Nashville", "Mount Zeta trail"])
+def test_stripping_descriptors_never_invents_a_place(kb, text):
+    assert resolve_place(text, kb).status == "unknown"  # nothing left to identify a place, or the rest is not one of ours

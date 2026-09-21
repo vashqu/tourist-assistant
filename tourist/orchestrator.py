@@ -73,6 +73,7 @@ class TurnResult:
     invalid_citations: list[str] = field(default_factory=list)
     backstops: list[str] = field(default_factory=list)  # what code had to fill in because the model left it out
     ungrounded: list[str] = field(default_factory=list)  # commentary sentences removed for introducing a time/price/duration that was not shown
+    commentary: str = ""  # what the writer said (after the citation and number checks), separate from the code-rendered text
     error: str = ""  # the underlying exception when a model call failed, for the debug view and the log (never shown to the user)
 
 
@@ -85,6 +86,7 @@ class _Turn:
         self.weather: WeatherSnapshot | None = None
         self.flags: set[str] = set()
         self.itinerary = None  # set when the plan block ran this turn
+        self.unresolved: list[str] = []  # places asked about in a safety/weather question that are not in the data
 
     # ----- shared inputs -----
     def load_weather(self) -> None:
@@ -149,6 +151,8 @@ class _Turn:
             verdict = "The forecast shows no weather-related risk for that time."
         lines.insert(0, "Safety check: " + verdict)
         lines += [n.description for n in notes_for(flags, self.deps.notes)]
+        for text in self.unresolved:
+            lines.append(f'I do not have "{text}" in my data, so this is a general check of the conditions, not advice about that place.')
         if any(m.role == "ask_about" for m in self.ex.place_mentions) or "hike" in " ".join(str(m.text) for m in self.ex.place_mentions).lower():
             lines.append(NO_TRAIL_DATA)
         return Block("safety", "\n".join(lines), used_weather=not isinstance(result, str))
@@ -291,6 +295,7 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
                           sources=sources, clarifications=update.clarifications, llm_calls=1, backstops=backstops)
 
     turn = _Turn(session, ex, deps, sources, work, qwindow)
+    turn.unresolved = update.unresolved
     if "weather" in sources.final:
         turn.load_weather()
     blocks: list[Block] = []
@@ -349,5 +354,6 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
             commentary = "(I could not add commentary just now, but the details above are complete.)"
     if not checking_only:
         session.state = turn.work
+    result.commentary = commentary
     result.reply = ctx.render(commentary)
     return result

@@ -314,3 +314,17 @@ def test_asking_for_a_kind_of_place_in_a_later_message_adds_it_and_an_earlier_se
     assert not any(kb[i].type == "viewpoint" and i not in before for i in chat.session.state.plan_stops)  # the search did not leak into the plan
     r = chat.say("I also want to see a beach... or rather a museum", intents=["modify_itinerary"], constraints={"wanted_types": {"add": ["museum"]}})
     assert any(kb[i].type == "museum" for i in chat.session.state.plan_stops)
+
+
+def test_a_storm_question_about_a_place_we_do_not_have_is_still_answered(chat):
+    r = chat.say("Can I hike the Zeta trail during a storm?", intents=["safety"], conditions_mentioned=["storm"],
+                 place_mentions=[{"role": "ask_about", "text": "Mount Zeta trail"}])
+    assert r.kind == "blocks" and "NOT ADVISED" in r.reply and 'I do not have "Mount Zeta trail" in my data' in r.reply
+    assert "no information about trail" in r.reply
+
+
+def test_the_recorded_storm_hike_extraction_with_a_trail_is_answered(chat):
+    """The exact shape of the real model's output: the place is 'Lycabettus trail'."""
+    r = chat.say("Can I hike Lycabettus tonight during a thunderstorm?", intents=["safety"], conditions_mentioned=["storm"],
+                 place_mentions=[{"role": "ask_about", "text": "Lycabettus trail"}], constraints={"time_window": {"part_of_day": "evening"}})
+    assert r.kind == "blocks" and "NOT ADVISED" in r.reply and "do not have" not in r.reply

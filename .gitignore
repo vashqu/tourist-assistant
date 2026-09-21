@@ -22,3 +22,6 @@ data/chroma/
 
 # Local session logs (contain typed messages)
 turns*.jsonl
+
+# Generated human-review sheet
+evals/review_sheet.md

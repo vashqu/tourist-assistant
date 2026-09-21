@@ -292,3 +292,16 @@ def test_real_adversarial_and_chitchat_outputs_change_no_state(kb):
     for name in ("adversarial invent", "thanks", "book a taxi"):
         state, update = replay(name, kb)
         assert update.changes == [] and update.clarifications == [], name
+
+
+# ---- a safety or weather question does not need the place (found by the evaluation, S-01) ----
+
+def test_an_unknown_place_in_a_safety_question_is_noted_not_asked_about(kb, apply):
+    s = SessionState()
+    up = apply(s, intents=["safety"], conditions_mentioned=["storm"], place_mentions=[{"role": "ask_about", "text": "Mount Zeta trail"}])
+    assert up.clarifications == [] and up.unresolved == ["Mount Zeta trail"]
+
+
+def test_the_same_unknown_place_in_a_place_question_is_still_asked_about(kb, apply):
+    up = apply(SessionState(), intents=["ask_about_place"], place_mentions=[{"role": "ask_about", "text": "Mount Zeta trail"}])
+    assert [c.kind for c in up.clarifications] == ["unknown_place"] and up.unresolved == []

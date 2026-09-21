@@ -80,6 +80,7 @@ class TurnUpdate(BaseModel):
     changes: list[str] = []  # what this message changed, for the restatement
     clarifications: list[Clarification] = []
     resolved: list[dict] = []  # each place the user named, as {asked_as, id, role}: what the answer must account for
+    unresolved: list[str] = []  # places asked about in a weather/safety question that are not in the data (said, not asked about)
 
 
 # ---------- small helpers ----------
@@ -204,8 +205,9 @@ def apply_extraction(state: SessionState, ex: Extraction, kb: dict[str, Attracti
         up.changes.append("Started a new plan (your preferences are kept)")
     _merge_window(state, c.time_window, today, up)
     _merge_preferences(state, c, up)
+    conditions_question = bool(set(ex.intents) & {"safety", "weather"})
     for mention in ex.place_mentions:
-        _merge_mention(state, mention, kb, up)
+        _merge_mention(state, mention, kb, up, soft_unknown=conditions_question and mention.role == "ask_about")
     _apply_type_exclusions(state, kb, up)
     if ex.refers_to_previous_place:
         if state.last_place is None:
@@ -246,7 +248,7 @@ def _merge_preferences(state: SessionState, c, up: TurnUpdate) -> None:
             up.changes.append(f"{label}: {value}")
 
 
-def _resolve_mention(state: SessionState, mention, kb, up: TurnUpdate) -> str | None:
+def _resolve_mention(state: SessionState, mention, kb, up: TurnUpdate, soft_unknown: bool = False) -> str | None:
     """One id or None (a Clarification was recorded). Ordinals point into the last numbered list shown."""
     if mention.ordinal is not None:
         if not state.last_listed:
@@ -263,13 +265,15 @@ def _resolve_mention(state: SessionState, mention, kb, up: TurnUpdate) -> str | 
         up.clarifications.append(Clarification(kind="conflict", question=f'You asked me to skip {kb[res.ids[0]].type} places, but "{mention.text}" would be one. Have you changed your mind? If so, which one?', options=[kb[i].name for i in res.ids]))
     elif res.status == "ambiguous":
         up.clarifications.append(Clarification(kind="ambiguous_place", question=f'"{mention.text}" could be several places. Which one do you mean?', options=[kb[i].name for i in res.ids]))
+    elif soft_unknown:  # a safety or weather question does not need the place: answer generally and say so
+        up.unresolved.append(mention.text)
     else:
         up.clarifications.append(Clarification(kind="unknown_place", question=f'I do not have "{mention.text}" in my Athens data, so I cannot plan with it. Would you like a different place?'))
     return None
 
 
-def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate) -> None:
-    pid = _resolve_mention(state, mention, kb, up)
+def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate, soft_unknown: bool = False) -> None:
+    pid = _resolve_mention(state, mention, kb, up, soft_unknown)
     if pid is None:
         return
     name = kb[pid].name
