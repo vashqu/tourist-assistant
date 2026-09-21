@@ -6,7 +6,7 @@ I built it as a take-home prototype for a Senior LLM / Chatbot Developer role. T
 
 ## Example
 
-This is real output from the running prototype (21 September 2026, so "tomorrow" is Tuesday 22 September).
+This is an illustrative transcript showing the shape of a conversation (times and walking minutes are examples, not a captured run; run the CLI to see real ones).
 
 ```
 you> I have five hours tomorrow.
