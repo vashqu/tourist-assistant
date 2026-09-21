@@ -95,10 +95,11 @@ def test_live_failure_this_afternoon_was_dropped(chat):
 def test_a_model_api_failure_does_not_take_the_conversation_down(chat):
     chat.say(intents=["plan_itinerary"], constraints=TOMORROW_5H)
     before = chat.session.state.model_dump()
-    chat.script.append(RuntimeError("429 rate limit"))
+    chat.script.append(RuntimeError("connection reset by peer"))
     from tourist.orchestrator import handle_turn
     r = handle_turn(chat.session, "Who built the Olympieion?", chat.deps)
     assert r.kind == "error" and r.reply == UNAVAILABLE and chat.session.state.model_dump() == before
+    assert r.error == "RuntimeError: connection reset by peer"  # the cause is kept for the debug view, never shown to the user
 
 
 # ---- found by running the real models: generic phrases, named places, corrections ----
@@ -163,3 +164,20 @@ def test_a_requested_place_with_no_plan_this_turn_is_pending(kb):  # noqa: F811
     update = TurnUpdate(resolved=[{"asked_as": "beach", "id": "akti_vouliagmeni", "role": "include"}, {"asked_as": "x", "id": "plaka", "role": "ask_about"}])
     assert _requested_status(update, None, kb) == [{"asked_as": "beach", "resolved_to": "Akti Vouliagmeni (Vouliagmeni Municipal Beach)",
                                                     "status": "pending", "reason": "no plan was built in this turn"}]
+
+
+class RateLimitError(Exception):
+    """Named like the SDK's exception: the orchestrator recognises a rate limit by its type name or its message."""
+
+
+def test_a_rate_limit_is_named_and_says_when_to_retry(chat):
+    """Live: the free tier's 200,000-token daily cap ran out and the user saw the same message as for a network failure."""
+    chat.say(intents=["plan_itinerary"], constraints=TOMORROW_5H)
+    before = chat.session.state.model_dump()
+    chat.script.append(RateLimitError("Error code: 429 - Rate limit reached ... on tokens per day (TPD): Limit 200000. Please try again in 1m1.344s."))
+    from tourist.orchestrator import handle_turn
+    r = handle_turn(chat.session, "anything", chat.deps)
+    assert r.kind == "error" and "usage limit" in r.reply and "about 1m1.344s" in r.reply and "trouble reaching" not in r.reply
+    assert r.error.startswith("RateLimitError:") and "TPD" in r.error and chat.session.state.model_dump() == before
+    chat.script.append(RuntimeError("HTTP 429 rate limit"))  # recognised by message as well
+    assert "usage limit" in handle_turn(chat.session, "again", chat.deps).reply

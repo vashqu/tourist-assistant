@@ -9,6 +9,7 @@ No plan is built from a half-understood message, chitchat and unsupported reques
 model call, and if the writer fails the reply is still complete.
 """
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, time
@@ -29,6 +30,7 @@ from tourist.writer import check_numbers, validate_citations
 
 REPHRASE = "Sorry, I could not understand that. Could you say it another way?"
 UNAVAILABLE = "I am having trouble reaching my language model right now, so I could not read that. Nothing has changed; please try again in a moment."
+RATE_LIMITED = "I have reached my language model's usage limit for now, so I could not read that. Nothing has changed; please try again in about {wait}."
 CHITCHAT = "You are welcome! Tell me how much time you have and what you enjoy, and I will build you an Athens plan."
 UNSUPPORTED = ("I can only help with visiting Athens: places from my curated guide, the live weather, and realistic plans. "
                "I cannot book anything, cover other cities, or make up places. Ask me what to see, or tell me how much time you have.")
@@ -71,6 +73,7 @@ class TurnResult:
     invalid_citations: list[str] = field(default_factory=list)
     backstops: list[str] = field(default_factory=list)  # what code had to fill in because the model left it out
     ungrounded: list[str] = field(default_factory=list)  # commentary sentences removed for introducing a time/price/duration that was not shown
+    error: str = ""  # the underlying exception when a model call failed, for the debug view and the log (never shown to the user)
 
 
 class _Turn:
@@ -260,8 +263,11 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
         ex = deps.extractor(message, context_line(session.state, deps.kb))
     except ExtractionFailed:
         return TurnResult(REPHRASE, "error", llm_calls=1)  # nothing is changed
-    except Exception:  # rate limit, network, provider error: never let the model API take the conversation down
-        return TurnResult(UNAVAILABLE, "error", llm_calls=1)
+    except Exception as e:  # rate limit, network, provider error: never let the model API take the conversation down
+        limited = "ratelimit" in type(e).__name__.lower() or "rate limit" in str(e).lower()
+        wait = re.search(r"try again in ([0-9hms.]+)", str(e))
+        reply = RATE_LIMITED.format(wait=wait.group(1) if wait else "a few minutes") if limited else UNAVAILABLE
+        return TurnResult(reply, "error", llm_calls=1, error=f"{type(e).__name__}: {str(e)[:300]}")
     ex, backstops = apply_backstops(ex, message, has_plan=bool(session.state.plan_stops), kb=deps.kb)
     sources, intents = resolve_sources(ex), set(ex.intents)
     if intents <= {"chitchat", "unsupported"}:  # no model call for these: cheap, and nothing to inject into

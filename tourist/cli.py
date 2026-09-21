@@ -32,6 +32,8 @@ def format_debug(result: TurnResult, seconds: float) -> str:
     if result.sources is not None:
         s = result.sources
         lines.append(f"  [debug] sources: required={s.required} requested={s.requested} final={s.final} missing_from_llm={s.missing_from_llm}")
+    if result.error:
+        lines.append(f"  [debug] error: {result.error}")
     if result.backstops:
         lines.append(f"  [debug] backstops applied: {result.backstops}")
     if result.cited or result.invalid_citations:
@@ -42,7 +44,7 @@ def format_debug(result: TurnResult, seconds: float) -> str:
 def log_turn(path: Path, message: str, result: TurnResult, seconds: float) -> None:
     record = {"time": datetime.now().isoformat(timespec="seconds"), "message": message, "reply": result.reply, "kind": result.kind,
               "blocks": result.blocks, "model_calls": result.llm_calls, "seconds": round(seconds, 2), "backstops": result.backstops,
-              "invalid_citations": result.invalid_citations, "clarifications": [c.kind for c in result.clarifications],
+              "invalid_citations": result.invalid_citations, "error": result.error, "clarifications": [c.kind for c in result.clarifications],
               "extraction": result.extraction.model_dump(exclude_defaults=True) if result.extraction else None,
               "missing_sources": result.sources.missing_from_llm if result.sources else None}
     with path.open("a", encoding="utf-8") as f:

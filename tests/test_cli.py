@@ -119,3 +119,11 @@ def test_format_debug_lists_backstops_and_citations(chat):
     result = handle_turn(s, "my 10-year-old is coming", chat.deps)
     text = format_debug(result, 1.2)
     assert "backstops applied" in text and "time=1.2s" in text
+
+
+def test_debug_view_and_log_show_the_underlying_error(chat, tmp_path):
+    chat.script.append(RuntimeError("provider exploded"))
+    log = tmp_path / "t.jsonl"
+    io = session(chat, "hello", debug=True, log_path=log)
+    assert "trouble reaching my language model" in io.text and "[debug] error: RuntimeError: provider exploded" in io.text
+    assert json.loads(log.read_text())["error"] == "RuntimeError: provider exploded"
