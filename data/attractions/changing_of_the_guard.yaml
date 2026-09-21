@@ -24,6 +24,9 @@ accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: free         # [E] the official page does not state a cost; watching from the street is widely reported as free
 cost_note: "Watching from the street is not ticketed (cost is not stated on the official page)."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [ceremony, evzones, parliament, free, sunday, tradition, changing-of-the-guard, syntagma, photo, culture]

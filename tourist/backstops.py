@@ -16,6 +16,19 @@ _WHEN = [
     (r"\btomorrow\b", "tomorrow", None), (r"\btoday\b", "today", None),
 ]
 _PLAN_INTENTS = {"plan_itinerary", "modify_itinerary", "check_feasibility"}
+_COST_WORD = re.compile(r"\b(costs?|prices?|priced|tickets?|admissions?|fees?|spend|pay|expenses?|budget)\b", re.I)
+_TOTAL_WORD = re.compile(r"\b(total|sum|add(?:ed)? up|altogether|overall|in all)\b", re.I)
+_SCOPE_WORD = re.compile(r"\b(plan|itinerary|day|trip|current|all of (?:this|it)|everything|the whole)\b", re.I)
+_EXPLAIN = re.compile(r"\bwhy\b[^?.!]*\b(move[ds]?|moving|reorder\w*|order(?:ed)?|chang\w+|swap\w*|shift\w*|put|placed|last|first|second|third|dropp\w+|left out|remov\w+|schedul\w+)\b", re.I)
+_STATUS = re.compile(r"\bhow (?:long|many|much time)\b[^?.!]*\b(plan|itinerary|day|stops|places|all of (?:this|it))\b"
+                     r"|\bwhen (?:does|will|would)\b[^?.!]*\b(plan|itinerary|day)\b[^?.!]*\b(end|finish|start|begin)\b"
+                     r"|\bwhat time (?:does|will)\b[^?.!]*\b(end|finish)\b|\bwhat(?:'s| is| was) (?:left out|included|in (?:the|my|this) plan)\b", re.I)
+_META_HOSTS = {"unsupported", "discover", "ask_about_place", "modify_itinerary"}  # labels the model puts on meta-questions
+
+
+def _asks_plan_cost(message: str) -> bool:
+    return bool(_COST_WORD.search(message) and _SCOPE_WORD.search(message)
+                and (_TOTAL_WORD.search(message) or re.search(r"\bhow much\b", message, re.I)))
 
 
 def _changes_the_plan(ex: Extraction) -> bool:
@@ -44,6 +57,16 @@ def apply_backstops(ex: Extraction, message: str, has_plan: bool) -> tuple[Extra
                 applied.append(f"time scope '{re.search(pattern, message, re.I).group(0).lower()}' taken from the text")
                 break
 
+    if has_plan and set(ex.intents) & (_META_HOSTS | {"ask_plan_cost"}):
+        if _asks_plan_cost(message) and "ask_plan_cost" not in ex.intents:
+            ex.intents = [i for i in ex.intents if i != "unsupported"] + ["ask_plan_cost"]  # keep e.g. the place mention it came with
+            applied.append("intent -> ask_plan_cost (a question about the plan's ticket total)")
+        elif _EXPLAIN.search(message) and set(ex.intents) <= _META_HOSTS and not _changes_the_plan(ex):
+            ex.intents = ["explain_reordering"]
+            applied.append("intent -> explain_reordering (a 'why' question about the plan, not a change)")
+        elif _STATUS.search(message) and set(ex.intents) <= _META_HOSTS and not _changes_the_plan(ex):
+            ex.intents = ["query_status"]
+            applied.append("intent -> query_status (a question about the plan's length, stops or contents)")
     if has_plan and set(ex.intents) <= {"discover"} and not ex.search_query and _changes_the_plan(ex):
         ex.intents = ["modify_itinerary"]  # the message adjusts the plan; it is not a request for suggestions
         applied.append("intent discover -> modify_itinerary (constraint-only message with a plan in place)")

@@ -23,6 +23,9 @@ accessibility: partial   # [F] only the track field and the stoa are stated to b
 accessibility_note: "The official page states the track field and the stoa are accessible; disabled visitors and one companion enter free."
 price_tier: medium       # [F] full 12 EUR from 1 Oct 2025 (older sources quote 3 or 10 EUR: outdated)
 cost_note: "Full 12 EUR, reduced 6 EUR for students with ID; free for children under 6 and for disabled visitors with one companion (as of last_verified)."
+admission_eur: 12.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 6.0
+price_verified: true
 requires_booking: false  # [F] tickets are sold only at the stadium desk (cash or card); not available online
 booking_url: null
 tags: [stadium, olympic, history, marble, outdoor, views, sport, museum-exhibition]

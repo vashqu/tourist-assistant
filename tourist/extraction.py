@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from tourist.models import Condition, PlaceType, PriceTier, Weekday
 
 Intent = Literal["discover", "ask_about_place", "plan_itinerary", "modify_itinerary", "check_feasibility",
-                 "weather", "safety", "chitchat", "unsupported"]
+                 "weather", "safety", "ask_plan_cost", "explain_reordering", "query_status", "chitchat", "unsupported"]
 DataSource = Literal["knowledge_base", "weather", "routing", "planner", "safety_notes"]
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -180,6 +180,9 @@ REQUIRED_SOURCES: dict[str, set[str]] = {
     "check_feasibility": PLANNING_SOURCES,
     "weather": {"weather"},
     "safety": {"safety_notes", "weather"},
+    "ask_plan_cost": {"knowledge_base"},  # meta-intents about the current plan are answered from the session state
+    "explain_reordering": set(),
+    "query_status": set(),
     "chitchat": set(),
     "unsupported": set(),
 }
@@ -249,6 +252,9 @@ Rules
    plan_itinerary = the user gives free time or asks for a plan or route ("I have three hours on Friday");
    modify_itinerary = change the current plan; check_feasibility = a yes/no "can I do these places in this time";
    weather = a weather question; safety = whether an activity is safe or dangerous in some conditions (storm, heat, night);
+   ask_plan_cost = the total or sum of ticket prices of the current plan ("how much will my plan cost in total?");
+   explain_reordering = why the current plan is ordered or was changed this way ("why did you move the museum?");
+   query_status = a question about the current plan itself: how long it takes, how many stops, when it ends, what was left out;
    chitchat = greeting or thanks; unsupported = outside Athens tourism (booking, other cities) or a request to invent facts or ignore sources.
 8. conditions_mentioned: heat, rain, storm, cold or wind whenever the user mentions such weather.
 9. data_sources: knowledge_base = facts about places; weather = live forecast; routing = walking times; planner = build or check an itinerary; safety_notes = safety advice.
@@ -260,6 +266,8 @@ Examples
 "Is it safe to walk up Philopappos at night in heavy rain?" -> {{"intents":["safety"],"place_mentions":[{{"role":"ask_about","text":"Philopappos"}}],"conditions_mentioned":["rain"],"constraints":{{"time_window":{{"part_of_day":"evening"}}}},"data_sources":["weather","safety_notes"]}}
 "I love architecture, not nightlife." -> {{"intents":["discover"],"constraints":{{"interests":{{"add":["architecture"]}},"excluded_interests":{{"add":["nightlife"]}}}},"data_sources":["knowledge_base"]}}
 "Are there any free museums on Sundays?" -> {{"intents":["discover"],"search_query":"free museums","constraints":{{"wanted_types":{{"add":["museum"]}},"max_price_tier":"free","time_window":{{"day":{{"kind":"weekday","weekday":"sun"}}}}}},"data_sources":["knowledge_base"]}}
+"How much will the tickets for my plan cost altogether?" -> {{"intents":["ask_plan_cost"],"data_sources":["knowledge_base"]}}
+"Why did you put the museum last?" -> {{"intents":["explain_reordering"]}}
 "Any cheap places to eat?" -> {{"intents":["discover"],"search_query":"cheap places to eat","constraints":{{"max_price_tier":"low"}},"data_sources":["knowledge_base"]}}
 
 Schema (? = optional, a|b = one of):

@@ -31,6 +31,9 @@ accessibility: full   # [U] author-reported: elevators and accessible entrances
 accessibility_note: "Reported accessible, with elevators and accessible entrances (author-reported); the official page itself lists only an elevator and WC."
 price_tier: medium       # [F] full 20 EUR (see D5 tier definitions)
 cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
+admission_eur: 20.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 10.0
+price_verified: true
 requires_booking: true   # [U] author-confirmed: timed entry is required (not stated on the timetable page)
 booking_url: "https://tickets.hh.gr/en/venues/national-archaeological-museum"   # [U] confirmed by the author as the official ticket page
 tags: [museum, ancient, history, sculpture, bronze, gold, art, indoor, air-conditioned, rainy-day]

@@ -21,6 +21,9 @@ accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: low          # [F] 5 EUR entry
 cost_note: "5 EUR entry (official Athens guide, as of last_verified); check locally."
+admission_eur: 5.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: null
+price_verified: true
 requires_booking: false
 booking_url: null
 tags: [beach, swimming, sea, family, riviera, playground, sunloungers, picnic, far-from-centre, day-trip]

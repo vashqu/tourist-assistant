@@ -18,7 +18,8 @@ from tourist.kb import notes_for
 from tourist.models import Attraction, PracticalNote
 from tourist.planner import plan
 from tourist.proposer import Retriever, build_plan, explain_stops, suggest
-from tourist.render import (forecast_summary, render_place_facts, render_plan, render_suggestions, sources_footer)
+from tourist.render import (forecast_summary, render_cost_ledger, render_explanation, render_place_facts, render_plan,
+                            render_status, render_suggestions, sources_footer)
 from tourist.state import Clarification, SessionState, Window, apply_extraction, context_line, describe_state, resolve_window, to_plan_request, window_from
 from tourist.travel import TravelTimes
 from tourist.weather import WeatherSnapshot, WeatherThresholds, WeatherUnavailable, is_fresh
@@ -83,6 +84,7 @@ class _Turn:
     def __init__(self, session: Session, ex: Extraction, deps: Deps, sources: ResolvedSources, work: SessionState, qwindow: Window):
         self.session, self.ex, self.deps, self.sources, self.work = session, ex, deps, sources, work
         self.qwindow = qwindow  # the time window as this message stated it: the scope of a question, not of the plan
+        self.shown_before = list(session.state.plan_stops)  # the plan as the user last saw it, before this turn changed anything
         self.now = deps.now()
         self.weather: WeatherSnapshot | None = None
         self.flags: set[str] = set()
@@ -156,10 +158,16 @@ class _Turn:
 
     def plan_block(self) -> Block | Clarification:
         d = self.deps
+        before = self.shown_before
         built = build_plan(self.work, d.kb, d.retriever, d.travel, self.weather, self.now, d.thresholds, query=self.ex.search_query)
         if built.clarification:
             return built.clarification
         self.work = built.state
+        if built.itinerary is not None and built.itinerary.activities:
+            self.work.itinerary = built.itinerary  # what meta-questions ("why?", "how long?", "how much?") are about
+            self.work.plan_notes = list(dict.fromkeys([*built.notes, *built.itinerary.notes]))
+            if before and before != self.work.plan_stops:
+                self.work.previous_plan = before
         it = built.itinerary
         notes = list(dict.fromkeys([*built.notes, *(it.notes if it else [])]))
         if it is None or not it.activities:
@@ -185,6 +193,16 @@ class _Turn:
         if best.activities:
             text += "\nWhat does fit:\n" + render_plan(best)
         return Block("feasibility", text, None, ids, used_weather, used_routing)
+
+    def cost_block(self) -> Block:
+        ids = list(self.work.plan_stops)
+        return Block("cost", render_cost_ledger(ids, self.deps.kb, self.work.adults), None, ids)
+
+    def explain_block(self) -> Block:
+        return Block("explanation", render_explanation(self.work, self.deps.kb))
+
+    def status_block(self) -> Block:
+        return Block("status", render_status(self.work, self.deps.kb))
 
     def discover_block(self) -> Block:
         d, w = self.deps, self.work
@@ -257,6 +275,12 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
         builders.append(turn.plan_block)
     if checking_only:
         builders.append(turn.feasibility_block)
+    if "ask_plan_cost" in intents:
+        builders.append(turn.cost_block)
+    if "explain_reordering" in intents:
+        builders.append(turn.explain_block)
+    if "query_status" in intents:
+        builders.append(turn.status_block)
     if "discover" in intents:
         builders.append(turn.discover_block)
     if "ask_about_place" in intents:

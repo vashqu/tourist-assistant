@@ -21,6 +21,9 @@ accessibility: unknown   # not stated
 accessibility_note: "The official guide does not address accessibility."
 price_tier: free
 cost_note: "Walking the neighbourhood is free; cafes and restaurants charge their own prices."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [neighbourhood, cafes, restaurants, food, local, squares, residential, quiet, artsy, coffee]

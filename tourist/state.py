@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from tourist.extraction import Extraction, TimeWindow
 from tourist.models import Attraction
 from tourist.places import resolve_place
-from tourist.planner import PlanRequest
+from tourist.planner import Itinerary, PlanRequest
 
 MAX_ITEMS = 10  # cap for every free-text list; the oldest entries fall off
 MAX_LISTED = 8  # how many numbered items are ever shown or sent to the model
@@ -64,6 +64,9 @@ class SessionState(BaseModel):
     must_have: list[str] = []
     excluded_places: list[str] = []
     open_slots: list[Slot] = []
+    itinerary: Itinerary | None = None  # the plan as last shown (times, left-out stops, notes): what the meta-questions are about
+    previous_plan: list[str] = []  # the stop order before the last change, for "why did you move ...?"
+    plan_notes: list[str] = []  # the notes of the last build (replacements, rain, shortened visits): the reasons for the plan
     last_listed: list[str] = []  # the last numbered list shown to the user: what "the second one" refers to
     last_place: str | None = None  # the last place discussed: what "it" refers to
 
@@ -195,6 +198,7 @@ def apply_extraction(state: SessionState, ex: Extraction, kb: dict[str, Attracti
     up, c, plan_before = TurnUpdate(), ex.constraints, list(state.plan_stops)
     if ex.start_over:
         state.plan_stops, state.must_have, state.open_slots, state.last_listed = [], [], [], []
+        state.itinerary, state.previous_plan, state.plan_notes = None, [], []
         up.changes.append("Started a new plan (your preferences are kept)")
     _merge_window(state, c.time_window, today, up)
     _merge_preferences(state, c, up)

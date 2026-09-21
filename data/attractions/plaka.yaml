@@ -21,6 +21,9 @@ accessibility: partial   # [U] author-reported: narrow stone-paved streets, inde
 accessibility_note: "Only partially accessible: the streets are narrow and stone-paved, and independent navigation is difficult for wheelchair users (author-reported; the official guide describes narrow, stone-paved streets)."
 price_tier: free
 cost_note: "Walking the streets is free; museums and restaurants charge their own prices."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [neighbourhood, walking, wandering, cafes, restaurants, shops, souvenirs, historic, cobbled, anafiotika, crowds]

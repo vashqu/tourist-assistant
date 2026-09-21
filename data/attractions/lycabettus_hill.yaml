@@ -22,6 +22,9 @@ accessibility: partial   # [U] reachable by car (author-reported); the walk up h
 accessibility_note: "Reachable by car (author-reported). The walk up involves stairs; the official guide does not address accessibility."
 price_tier: free
 cost_note: "Visiting the hill is free."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [viewpoint, views, sunset, panorama, hill, hike, church, free, kolonaki]

@@ -42,6 +42,9 @@ accessibility: full   # [F] ramps at all entrances, lifts and accessible WCs on 
 accessibility_note: "Ramps at all entrances, lifts and accessible WCs on all floors; wheelchairs can be borrowed at the Visitor Services Desk."
 price_tier: medium                           # [F] general 20 EUR, reduced 10 EUR
 cost_note: "General admission 20 EUR, reduced 10 EUR (as of last_verified); check the official site for current prices."
+admission_eur: 20.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 10.0
+price_verified: true
 requires_booking: false                      # [E] online tickets offered; page does not say they are mandatory
 booking_url: "https://etickets.theacropolismuseum.gr/?culture=en"   # [F] linked from the official page
 tags: [history, ancient, archaeology, sculpture, air-conditioned]

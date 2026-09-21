@@ -21,6 +21,9 @@ accessibility: full   # [F] official guide states "wheelchair accessible"
 accessibility_note: "Described as wheelchair accessible by the official Athens guide; no route details given."
 price_tier: free         # [E] the guide page does not state admission; other sources say free, so treat as unconfirmed
 cost_note: "Believed free; the guide page does not state admission."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [park, nature, shade, family, quiet]

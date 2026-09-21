@@ -24,6 +24,9 @@ accessibility: partial   # [U] author-reported: "moderately accessible"
 accessibility_note: "Moderately accessible (author-reported); the official guide does not address it, and the market is busy and crowded."
 price_tier: free
 cost_note: "Entry is free; you pay for what you buy."
+admission_eur: null   # no source states a price (the tier 'free' is an editorial reading, see cost_note)
+admission_concession_eur: null
+price_verified: false
 requires_booking: false
 booking_url: null
 tags: [food, market, local, authentic, meat, fish, olives, cheese, spices, busy, souvenirs]

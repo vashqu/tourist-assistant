@@ -82,6 +82,9 @@ accessibility: partial   # [F] lift on the north side and accessible slopes; att
 accessibility_note: "Official page: lift on the north side (about 300 m from the exit) to the plateau north of the Erechtheion; north and south slopes wheelchair accessible; assistance from an attendant is advisable. The rock has steep, uneven paths."
 price_tier: high         # [F] full 30 EUR (see D5 tier definitions)
 cost_note: "Full 30 EUR, reduced 15 EUR (as of last_verified). Free admission on select dates, including the last weekend of September (26-27 Sept 2026) and 28 Oct; check the official site."
+admission_eur: 30.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 15.0
+price_verified: true
 requires_booking: true   # [E] a ticket is required; whether timed slots are mandatory is not stated on the timetable page (third-party pages say yes)
 booking_url: "https://tickets.hh.gr/en/venues/acropolis-of-athens-tickets"   # [U] given by the author as the official seller; automated fetch failed (redirect loop); platform is the Ministry of Culture / ODAP
 tags: [history, ancient, architecture, views, outdoor]

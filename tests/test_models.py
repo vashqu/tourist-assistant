@@ -104,3 +104,48 @@ def test_verified_note_needs_sources():
     note["source_urls"] = []
     with pytest.raises(ValidationError, match="need source_urls"):
         PracticalNote.model_validate(note)
+
+
+@pytest.mark.parametrize("eur, tier", [(0, "free"), (0.5, "low"), (10, "low"), (10.01, "medium"), (25, "medium"), (25.01, "high"), (30, "high")])
+def test_price_tier_cutoffs(eur, tier):
+    from tourist.models import tier_for_admission
+    assert tier_for_admission(eur) == tier
+
+
+def test_admission_must_agree_with_the_tier(raw):
+    raw["admission_eur"], raw["price_tier"] = 30.0, "medium"
+    with pytest.raises(ValidationError, match="contradicts admission_eur"):
+        Attraction.model_validate(raw)
+
+
+def test_a_stated_price_must_be_verified_and_an_unverified_one_must_be_null(raw):
+    raw["price_verified"] = False
+    with pytest.raises(ValidationError, match="price_verified"):
+        Attraction.model_validate(raw)
+    raw.update(price_verified=True, admission_eur=None, admission_concession_eur=None)
+    with pytest.raises(ValidationError, match="price_verified"):
+        Attraction.model_validate(raw)
+    raw.update(price_verified=False)  # unstated: null and unverified is the honest state
+    assert Attraction.model_validate(raw).admission_eur is None
+
+
+def test_concession_needs_a_price_and_cannot_exceed_it(raw):
+    raw["admission_concession_eur"] = 25.0
+    with pytest.raises(ValidationError, match="cannot exceed"):
+        Attraction.model_validate(raw)
+    raw.update(admission_eur=None, admission_concession_eur=5.0, price_verified=False)
+    with pytest.raises(ValidationError):
+        Attraction.model_validate(raw)
+
+
+def test_every_structured_price_appears_in_its_own_cost_note():
+    """Drift guard: the numbers in the structured fields must match the verified text they were taken from."""
+    import re
+    for a in load_attractions().values():
+        figures = {float(n) for n in re.findall(r"(\d+(?:\.\d+)?)\s*EUR", a.cost_note)}
+        if a.admission_eur:
+            assert a.admission_eur in figures, a.id
+        if a.admission_concession_eur:
+            assert a.admission_concession_eur in figures, a.id
+        if a.admission_eur is None:
+            assert not a.price_verified, a.id

@@ -22,6 +22,9 @@ accessibility: partial   # [F] predominantly step-free but not fully accessible;
 accessibility_note: "The official accessible-routes page describes rough stone paving and a path that is predominantly step-free but not fully accessible; it has no accessibility recording for this site."
 price_tier: free         # [F] "Free entrance"
 cost_note: "Free entrance."
+admission_eur: 0.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: null
+price_verified: true
 requires_booking: false
 booking_url: null
 tags: [hill, viewpoint, views, acropolis-view, sunset, nature, walk, free, pnyx, ancient, shade, quiet]

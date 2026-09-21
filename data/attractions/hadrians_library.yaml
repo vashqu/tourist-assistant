@@ -28,6 +28,9 @@ accessibility: unknown   # [F] official page lists amenities but no route or whe
 accessibility_note: "Only WC facilities are listed on the official page; no route or wheelchair details given."
 price_tier: low         # [F] see D5 tier definitions
 cost_note: "Full 10 EUR, reduced 5 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
+admission_eur: 10.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 5.0
+price_verified: true
 requires_booking: true   # [S] ticket pages report timed entry; not stated on the timetable page
 booking_url: "https://tickets.hh.gr/en/venues/hadrians-library-tickets"   # [S] URL from search results; fetch not attempted
 tags: [roman, history, ruins, library, outdoor, quick-stop, monastiraki]

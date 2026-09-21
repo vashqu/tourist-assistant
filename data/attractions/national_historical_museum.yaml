@@ -28,6 +28,9 @@ accessibility: unknown   # not stated (a search snippet mentions a stair seat li
 accessibility_note: "The official visitor page does not state accessibility information. Not verified."
 price_tier: low          # [F] general admission 10 EUR (see D5 tier definitions)
 cost_note: "Permanent exhibition 10 EUR, reduced 5 EUR; combined ticket 15 EUR / 8 EUR (as of last_verified). Free on the first Sunday of the month (Nov-Feb), 25 Mar, 18 May and 28 Oct; check the official site."
+admission_eur: 10.0   # [F] adult full/general admission, from the official page recorded in cost_note
+admission_concession_eur: 5.0
+price_verified: true
 requires_booking: false  # [E] not stated for the Athens museum
 booking_url: null
 tags: [museum, history, greek-history, old-parliament, indoor, air-conditioned, rainy-day, syntagma]

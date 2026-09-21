@@ -16,6 +16,11 @@ PlaceType = Literal["monument", "museum", "park", "viewpoint", "neighbourhood", 
 PriceTier = Literal["free", "low", "medium", "high"]
 Setting = Literal["indoor", "outdoor", "mixed"]
 Condition = Literal["heat", "rain", "storm", "cold", "wind"]
+
+
+def tier_for_admission(eur: float) -> str:
+    """The price-tier cutoffs (DECISIONS.md D5): free = 0, low <= 10, medium 11-25, high > 25 (adult full admission, EUR)."""
+    return "free" if eur == 0 else "low" if eur <= 10 else "medium" if eur <= 25 else "high"
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _MMDD = re.compile(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
@@ -123,6 +128,10 @@ class Attraction(BaseModel):
     accessibility_note: str
     price_tier: PriceTier
     cost_note: str
+    # Structured price (DECISIONS.md D25). A number exists only where a source states it; otherwise null + price_verified false.
+    admission_eur: float | None = Field(ge=0)  # adult full/general admission; 0.0 only for explicitly free sites
+    admission_concession_eur: float | None = Field(ge=0)
+    price_verified: bool
     requires_booking: bool
     booking_url: str | None
     tags: list[str]
@@ -151,6 +160,13 @@ class Attraction(BaseModel):
             raise ValueError(f"{self.id}: booking_url requires verified: true")
         if self.verified and not (self.source_url and self.last_verified):
             raise ValueError(f"{self.id}: verified records need source_url and last_verified")
+        if self.admission_eur is not None and self.price_tier != tier_for_admission(self.admission_eur):
+            raise ValueError(f"{self.id}: price_tier {self.price_tier!r} contradicts admission_eur {self.admission_eur} "
+                             f"(expected {tier_for_admission(self.admission_eur)!r})")
+        if self.price_verified != (self.admission_eur is not None):
+            raise ValueError(f"{self.id}: price_verified must be true exactly when admission_eur is stated")
+        if self.admission_concession_eur is not None and (self.admission_eur is None or self.admission_concession_eur > self.admission_eur):
+            raise ValueError(f"{self.id}: admission_concession_eur needs admission_eur and cannot exceed it")
         if self.hours_type == "fixed":
             self._check_periods_cover_year()
         elif self.hours_periods:
