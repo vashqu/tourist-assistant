@@ -1,0 +1,38 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+id: central_market
+name: Athens Central Market (Varvakios Agora)
+type: food
+area: Athinas / Omonia
+lat: 37.97987            # [G] reverse lookup at this point returns market vendors within ~20 m; the market itself is not a geocoder venue
+lon: 23.72650            # [G]
+setting: mixed
+hours_type: fixed
+hours_periods:           # [F] thisisathens.org/shopping/athens-central-food-market
+  - from: "01-01"
+    to: "12-31"
+    hours: {mon: [["08:00", "18:00"]], tue: [["08:00", "18:00"]], wed: [["08:00", "18:00"]], thu: [["08:00", "18:00"]], fri: [["08:00", "18:00"]], sat: [["08:00", "18:00"]], sun: []}
+last_entry_minutes: 0
+closed_dates: []         # public-holiday closures are not stated on the page
+closed_movable: []
+hours_note: "Monday to Saturday 08:00-18:00, closed on Sundays (official Athens guide). Individual stalls may keep shorter hours and holiday closures are not stated."
+visit_minutes: {min: 20, typical: 45, max: 90}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E]
+mobility_accessible: null   # unknown: not stated
+accessibility_note: "Accessibility is not stated by the official guide; the market is busy and crowded."
+price_tier: free
+cost_note: "Entry is free; you pay for what you buy."
+requires_booking: false
+booking_url: null
+tags: [food, market, local, authentic, meat, fish, olives, cheese, spices, busy, souvenirs]
+summary: "Athens' main food market: meat, fish, olives, cheese and spices in a busy local market hall."   # embedded
+description: >-
+  The Athens Central Market, also called Varvakios Agora, is the city's main food market in the Historic
+  Centre, on Athinas Street. It sells everything from whole lamb and octopus to olives, feta, herbs and
+  spices. According to the official Athens guide it is open Monday to Saturday from 08:00 to 18:00 and
+  closed on Sundays.
+  # [E] written by the author from the official guide; not copied.
+source_id: central_market_official_01
+source_url: https://www.thisisathens.org/shopping/athens-central-food-market
+verified: true
+last_verified: "2026-09-21"

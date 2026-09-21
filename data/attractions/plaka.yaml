@@ -1,0 +1,36 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+id: plaka
+name: Plaka
+type: neighbourhood
+area: Plaka
+lat: 37.97355            # [G] heigit pelias (neighbourhood centroid), 2026-09-21
+lon: 23.73009            # [G]
+setting: outdoor
+hours_type: always_open  # [E] public streets; the official guide states no hours
+hours_periods: []
+last_entry_minutes: 0
+closed_dates: []
+closed_movable: []
+hours_note: "Public streets, open at all times. Individual shops, museums and restaurants keep their own hours."
+visit_minutes: {min: 45, typical: 90, max: 180}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E]
+mobility_accessible: null   # unknown: guide does not address it; it mentions narrow, stone-paved streets
+accessibility_note: "The official guide does not address accessibility; it describes narrow, stone-paved streets."
+price_tier: free
+cost_note: "Walking the streets is free; museums and restaurants charge their own prices."
+requires_booking: false
+booking_url: null
+tags: [neighbourhood, walking, wandering, cafes, restaurants, shops, souvenirs, historic, cobbled, anafiotika, crowds]
+summary: "Picturesque old neighbourhood at the foot of the Acropolis: lanes, cafes, shops and small museums, best explored on foot."   # embedded
+description: >-
+  Plaka hugs the base of the Acropolis, stretching from Filomousson Square to Monastiraki. The best way
+  to see it is to wander its lanes, catching glimpses of the Acropolis between neoclassical buildings,
+  Byzantine churches, cafes, restaurants and souvenir shops. Notable places mentioned by the official guide
+  include the Museum of Greek Folk Art, the Monument of Lysicrates, the Benizelos Mansion (the oldest house
+  in Athens) and the Cycladic-style Anafiotika quarter. The guide warns that it is crowded.
+  # [E] written by the author from the official guide; not copied.
+source_id: plaka_official_01
+source_url: https://www.thisisathens.org/neighbourhoods/plaka-guide
+verified: true
+last_verified: "2026-09-21"

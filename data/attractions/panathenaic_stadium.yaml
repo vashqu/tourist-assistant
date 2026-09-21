@@ -1,0 +1,37 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+id: panathenaic_stadium
+name: Panathenaic Stadium
+type: monument
+area: Pangrati / Ardittos
+lat: 37.96830            # [G] heigit pelias reverse lookup, 2026-09-21 (venue "Panathinaikon-Stadion")
+lon: 23.74110            # [G]
+setting: outdoor
+hours_type: fixed
+hours_periods:           # [F] panathenaicstadium.gr/en/visit; daily
+  - {from: "03-01", to: "10-31", hours: {daily: [["08:00", "19:00"]]}}
+  - {from: "11-01", to: "02-29", hours: {daily: [["08:00", "17:00"]]}}
+last_entry_minutes: 30   # page says last entry is at closing time (19:00 / 17:00); 30 used for consistency (conservative)
+closed_dates: []         # closed dates are not stated on the official page
+closed_movable: []
+hours_note: "Open daily; closing time depends on the season. The page does not state any closed dates."
+visit_minutes: {min: 30, typical: 60, max: 90}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: true     # [E] open-air stadium with no shade on the track
+mobility_accessible: true   # [F] "track field and stoa are accessible to people with physical disabilities"
+accessibility_note: "The official page states the track field and the stoa are accessible; disabled visitors and one companion enter free."
+price_tier: medium       # [F] full 12 EUR from 1 Oct 2025 (older sources quote 3 or 10 EUR: outdated)
+cost_note: "Full 12 EUR, reduced 6 EUR for students with ID; free for children under 6 and for disabled visitors with one companion (as of last_verified)."
+requires_booking: false  # [F] tickets are sold only at the stadium desk (cash or card); not available online
+booking_url: null
+tags: [stadium, olympic, history, marble, outdoor, views, sport, museum-exhibition]
+summary: "Historic marble athletic stadium where you can walk the track and see an exhibition of Olympic memorabilia."   # embedded
+description: >-
+  The Panathenaic Stadium is a historic athletic venue. Visitors can enter the stadium grounds, run on
+  the field, explore the vaulted passages and see a permanent exhibition of Olympic memorabilia from
+  1896 to the present day. The official page also mentions views of the Acropolis and surrounding
+  landmarks. Tickets are sold at the desk on site; they cannot be bought online.
+  # [E] written by the author from the official page description; not copied.
+source_id: panathenaic_stadium_official_01
+source_url: https://www.panathenaicstadium.gr/en/visit/
+verified: true
+last_verified: "2026-09-21"

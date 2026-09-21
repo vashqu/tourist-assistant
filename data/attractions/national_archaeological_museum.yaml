@@ -1,0 +1,45 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [S] search-result snippet (not fetched);
+# [E] editorial estimate by the author; [R] recalled, unverified.
+id: national_archaeological_museum
+name: National Archaeological Museum
+type: museum
+area: Exarcheia / Patission
+lat: 37.98923            # [G] heigit pelias, 2026-09-21
+lon: 23.73207            # [G]
+setting: indoor
+hours_type: fixed
+hours_periods:           # [F] hh.gr timetable. NOTE: Tuesday opens only in the afternoon in every period.
+  - from: "04-01"
+    to: "04-30"
+    hours: {mon: [["08:30", "15:30"]], tue: [["13:00", "20:00"]], wed: [["08:30", "15:30"]], thu: [["08:30", "15:30"]], fri: [["08:30", "15:30"]], sat: [["08:30", "15:30"]], sun: [["08:30", "15:30"]]}
+  - from: "05-01"
+    to: "10-31"
+    hours: {mon: [["08:00", "20:00"]], tue: [["13:00", "20:00"]], wed: [["08:00", "20:00"]], thu: [["08:00", "20:00"]], fri: [["08:00", "20:00"]], sat: [["08:00", "20:00"]], sun: [["08:00", "20:00"]]}
+  - from: "11-01"
+    to: "03-31"
+    hours: {mon: [["08:30", "15:30"]], tue: [["13:00", "20:00"]], wed: [["08:30", "15:30"]], thu: [["08:30", "15:30"]], fri: [["08:30", "15:30"]], sat: [["08:30", "15:30"]], sun: [["08:30", "15:30"]]}
+last_entry_minutes: 30   # [F] "30 minutes before closing time"
+closed_dates: ["01-01", "03-25", "05-01", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F] page says "Easter Sunday" (assumed Orthodox)
+hours_note: "Hours change by season and by weekday: on Tuesdays the museum opens only from 13:00 to 20:00 all year."
+visit_minutes: {min: 60, typical: 120, max: 180}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E] indoor
+mobility_accessible: null   # unknown: page lists an elevator and WC but does not state wheelchair access
+accessibility_note: "The official page lists an elevator and WC; wheelchair access is not explicitly stated."
+price_tier: medium       # [F] full 20 EUR (see D5 tier definitions)
+cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
+requires_booking: false  # [E] online tickets exist; timed entry is not stated on the page
+booking_url: "https://tickets.hh.gr/en/venues/national-archaeological-museum"   # [S] URL from search results; fetch not attempted
+tags: [museum, ancient, history, sculpture, bronze, gold, art, indoor, air-conditioned, rainy-day]
+summary: "Greece's biggest archaeological museum, with masterpieces of ancient Greek sculpture, bronzes and gold from 7000 BC to AD 500."   # embedded
+description: >-
+  The National Archaeological Museum is the biggest museum in Greece, housed in a neoclassical building
+  inaugurated in 1889. Its collection covers about 11,000 artefacts spanning ancient Greek civilisation from
+  7000 BC to AD 500. It is entirely indoors, which makes it a good choice in rain or midday heat. Note the
+  unusual Tuesday schedule: it opens only in the afternoon.
+  # [E] written by the author from the official page description; not copied.
+source_id: national_archaeological_museum_official_01
+source_url: https://www.hh.gr/en/destinations/national-archaeological-museum/
+verified: true   # hours, closures, price from the official page; booking URL from search results only
+last_verified: "2026-09-21"
