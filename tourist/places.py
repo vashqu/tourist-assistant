@@ -3,6 +3,7 @@
 Deterministic on purpose: an LLM must never pick an id. If the words match nothing or several places we say so
 and ask, we never guess. See DECISIONS.md D20.
 """
+import difflib
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -26,6 +27,29 @@ def _tokens(text: str) -> set[str]:
 
 def _names(a: Attraction) -> list[str]:
     return [a.name, a.id.replace("_", " "), *a.aliases]
+
+
+def _within_one_edit(a: str, b: str) -> bool:
+    """True if b is a with one letter changed, added, removed, or two neighbouring letters swapped."""
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        diffs = [i for i in range(len(a)) if a[i] != b[i]]
+        return len(diffs) == 1 or (len(diffs) == 2 and diffs[1] == diffs[0] + 1 and a[diffs[0]] == b[diffs[1]] and a[diffs[1]] == b[diffs[0]])
+    short, long = sorted((a, b), key=len)
+    return any(long[:i] + long[i + 1:] == short for i in range(len(long)))
+
+
+def _correct(word: str, vocabulary: set[str]) -> str:
+    """A word from the place names very close to `word` (similar, or one edit away for words of 5+ letters), else the word itself."""
+    if word in vocabulary:
+        return word
+    close = difflib.get_close_matches(word, vocabulary, n=1, cutoff=0.85)
+    if not close and len(word) >= 5:
+        close = sorted((v for v in vocabulary if _within_one_edit(word, v)), key=lambda v: -difflib.SequenceMatcher(None, word, v).ratio())[:1]
+    return close[0] if close else word
 
 
 @dataclass
@@ -54,6 +78,16 @@ def resolve_place(text: str, kb: dict[str, Attraction], prefer: list[str] | tupl
     if len(exact) == 1:
         return Resolution("resolved", exact)
     candidates = exact or [a.id for a in kb.values() if any(query_tokens <= _tokens(n) for n in _names(a))]
+    if not candidates:  # typo tolerance: each unknown word may be corrected to a very close word from the place names
+        vocabulary = {t for a in kb.values() for n in _names(a) for t in _tokens(n)}
+        ordered = [w for w in normalize(text).split() if w not in _STOPWORDS]
+        fixed_words = [_correct(w, vocabulary) for w in ordered]
+        if fixed_words != ordered:
+            exact_fixed = [a.id for a in kb.values() if any([w for w in normalize(n).split() if w not in _STOPWORDS] == fixed_words for n in _names(a))]
+            if len(exact_fixed) == 1:  # the corrected words are exactly one place's name: same rule as an exact match
+                return Resolution("resolved", exact_fixed)
+            fixed = set(fixed_words)
+            candidates = [a.id for a in kb.values() if any(fixed <= _tokens(n) for n in _names(a))]
     if not candidates:
         return Resolution("unknown")
     if len(candidates) == 1:

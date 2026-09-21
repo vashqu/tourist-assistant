@@ -7,6 +7,7 @@ said, and report every application (TurnResult.backstops) so the evaluation can 
 import re
 
 from tourist.extraction import DaySpec, Extraction, TimeWindow
+from tourist.places import resolve_place
 
 _AGE = re.compile(r"\b(\d{1,2})[\s-]*(?:year|yr)s?[\s-]*old\b", re.I)
 # (pattern, day kind, part of day); the first match wins, more specific phrases first
@@ -25,6 +26,9 @@ _STATUS = re.compile(r"\bhow (?:long|many|much time)\b[^?.!]*\b(plan|itinerary|d
                      r"|\bwhat time (?:does|will)\b[^?.!]*\b(end|finish)\b|\bwhat(?:'s| is| was) (?:left out|included|in (?:the|my|this) plan)\b", re.I)
 _CAN_I = re.compile(r"\b(?:can|could|would|will) i\b|\bis it possible\b|\bam i able\b|\bdo i have (?:enough )?time\b|\bwill (?:it|they|these|those) fit\b|\bis there (?:enough )?time\b", re.I)
 _BUILD = re.compile(r"\b(?:plan|itinerary|schedule|route|build|create|make me|put together|suggest|propose)\b", re.I)
+_GENERIC_PLACE = re.compile(r"\b(sites?|sights?|places?|attractions?|things?|spots?|somewhere|something|anything|restaurants?|tavernas?|cafes?|food|lunch|dinner|breakfast|coffee|eat|eating)\b", re.I)
+_EATING = re.compile(r"\b(restaurants?|tavernas?|cafes?|food|lunch|dinner|breakfast|coffee|eat|eating)\b", re.I)
+_CORRECTION = re.compile(r"\bi\s*mean(?:t)?\b[\s,:]*", re.I)
 _META_HOSTS = {"unsupported", "discover", "ask_about_place", "modify_itinerary"}  # labels the model puts on meta-questions
 
 
@@ -40,9 +44,37 @@ def _changes_the_plan(ex: Extraction) -> bool:
                 or any(m.role in ("include", "must_have", "exclude", "replace") for m in ex.place_mentions))
 
 
-def apply_backstops(ex: Extraction, message: str, has_plan: bool) -> tuple[Extraction, list[str]]:
+def _correction_target(message: str, kb) -> str | None:
+    """'i meant akti vouliagmenis' -> the words after 'i meant', if they name a known place (typos tolerated)."""
+    match = _CORRECTION.search(message)
+    if not match:
+        return None
+    tail = re.sub(r"[^\w\s'\u2019-]", " ", message[match.end():]).strip()
+    return tail if tail and resolve_place(tail, kb).status in ("resolved", "ambiguous") else None
+
+
+def apply_backstops(ex: Extraction, message: str, has_plan: bool, kb=None) -> tuple[Extraction, list[str]]:
     ex, applied = ex.model_copy(deep=True), []
     c = ex.constraints
+
+    generic = [m for m in ex.place_mentions if m.role in ("include", "must_have") and m.text and _GENERIC_PLACE.search(m.text)]
+    if generic:  # "important sites", "a place to eat" describe what the user wants; they are not names to look up
+        ex.place_mentions = [m for m in ex.place_mentions if m not in generic]
+        if any(_EATING.search(m.text) for m in generic) and "local food" not in c.interests.add:
+            c.interests.add.append("local food")
+        applied.append("generic place description(s) " + ", ".join(repr(m.text) for m in generic) + " treated as wishes, not place names")
+
+    if kb is not None and set(ex.intents) <= {"chitchat", "discover", "unsupported"} and not ex.place_mentions:
+        target = _correction_target(message, kb)
+        if target:  # "i meant X" names a place: it is a correction of a request, not thanks or small talk
+            from tourist.extraction import PlaceMention
+            ex.intents = ["modify_itinerary"]
+            ex.place_mentions = [PlaceMention(role="include", text=target)]
+            applied.append(f"intent -> modify_itinerary ('i meant {target}' names a place)")
+
+    if set(ex.intents) <= {"discover"} and not ex.search_query and any(m.role in ("include", "must_have") for m in ex.place_mentions):
+        ex.intents = ["modify_itinerary"]  # "add the beach" asks to add a named place, not for suggestions
+        applied.append("intent discover -> modify_itinerary (a named place to add)")
 
     ages = [int(a) for a in _AGE.findall(message) if 0 <= int(a) <= 17]
     if ages and not c.children_ages.add and not c.children_ages.remove:

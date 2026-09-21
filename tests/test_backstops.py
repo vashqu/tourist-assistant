@@ -99,3 +99,67 @@ def test_a_model_api_failure_does_not_take_the_conversation_down(chat):
     from tourist.orchestrator import handle_turn
     r = handle_turn(chat.session, "Who built the Olympieion?", chat.deps)
     assert r.kind == "error" and r.reply == UNAVAILABLE and chat.session.state.model_dump() == before
+
+
+# ---- found by running the real models: generic phrases, named places, corrections ----
+
+from tourist.kb import load_attractions  # noqa: E402
+
+
+def test_generic_descriptions_are_wishes_not_place_names():
+    """Live: 'make me a plan with some important sites and a place to eat' produced two 'unknown place' questions and no plan."""
+    out, applied = apply_backstops(ex(intents=["plan_itinerary"], place_mentions=[{"role": "include", "text": "important sites"}, {"role": "include", "text": "place to eat"}]),
+                                   "make me a plan with some important sites and a place to eat", has_plan=False)
+    assert out.place_mentions == [] and "local food" in out.constraints.interests.add and applied
+
+
+def test_real_place_names_are_never_treated_as_generic():
+    out, _ = apply_backstops(ex(intents=["plan_itinerary"], place_mentions=[{"role": "include", "text": "the Acropolis"}, {"role": "include", "text": "Plaka"},
+                                                                          {"role": "include", "text": "Central Market"}]), "plan with the Acropolis", has_plan=False)
+    assert [m.text for m in out.place_mentions] == ["the Acropolis", "Plaka", "Central Market"]
+
+
+def test_add_a_named_place_is_a_change_not_a_suggestion_request():
+    """Live: 'add vouliagmeni beach' was labelled discover, showed a list, and the writer said the beach could not be added."""
+    out, applied = apply_backstops(ex(intents=["discover"], place_mentions=[{"role": "include", "text": "Vouliagmeni beach"}]), "add vouliagmeni beach", has_plan=False)
+    assert out.intents == ["modify_itinerary"] and applied
+    assert apply_backstops(ex(intents=["discover"], search_query="beaches", place_mentions=[{"role": "include", "text": "x"}]), "beaches?", has_plan=False)[0].intents == ["discover"]
+
+
+def test_a_correction_that_names_a_place_is_not_chitchat():
+    """Live: 'i meant akti vouliagmenis' was labelled chitchat and answered 'You are welcome!'."""
+    kb = load_attractions()
+    out, applied = apply_backstops(ex(intents=["chitchat"]), "i meant akti vouliagmenis", has_plan=False, kb=kb)
+    assert out.intents == ["modify_itinerary"] and out.place_mentions[0].text == "akti vouliagmenis" and applied
+    assert apply_backstops(ex(intents=["chitchat"]), "thanks, the Acropolis was great", has_plan=False, kb=kb)[0].intents == ["chitchat"]  # no 'i meant'
+    assert apply_backstops(ex(intents=["chitchat"]), "i meant to say thanks", has_plan=False, kb=kb)[0].intents == ["chitchat"]  # names no place
+    assert apply_backstops(ex(intents=["chitchat"]), "i meant akti vouliagmenis", has_plan=False, kb=None)[0].intents == ["chitchat"]  # needs the knowledge base
+
+
+# ---- end to end with the real model's bad outputs ----
+
+def test_live_turn_1_plans_instead_of_asking_about_important_sites(kb, index, weather):  # noqa: F811
+    chat = Harness(kb, index, weather)
+    r = chat.say("I come to athens on 23 september and stay until 19:00. make me a plan with some important sites and a place to eat.",
+                 intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "date", "date": "2026-09-23"}, "start": "10:00", "end": "19:00"}},
+                 place_mentions=[{"role": "include", "text": "important sites"}, {"role": "include", "text": "place to eat"}])
+    assert r.kind == "blocks" and "Your plan for Wednesday 23 September" in r.reply and "do not have" not in r.reply
+    assert "local food" in chat.session.state.interests
+
+
+def test_live_turns_add_the_beach_then_i_meant_akti(kb, index, weather):  # noqa: F811
+    chat = Harness(kb, index, weather)
+    chat.say(intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "tomorrow"}, "start": "10:00", "end": "12:00"}})
+    first = chat.say("add vouliagmeni beach", intents=["discover"], place_mentions=[{"role": "include", "text": "Vouliagmeni beach"}])
+    assert first.blocks == ["plan"] and "Here are some places" not in first.reply
+    assert chat.facts[-1]["FACTS"]["requested"][0]["status"] in ("left_out", "in_plan")  # the writer is told what happened, not left to guess
+    second = chat.say("i meant akti vouliagmenis", intents=["chitchat"])
+    assert second.kind == "blocks" and "You are welcome" not in second.reply and chat.session.state.requested_stops == ["akti_vouliagmeni"]
+
+
+def test_a_requested_place_with_no_plan_this_turn_is_pending(kb):  # noqa: F811
+    from tourist.orchestrator import _requested_status
+    from tourist.state import TurnUpdate
+    update = TurnUpdate(resolved=[{"asked_as": "beach", "id": "akti_vouliagmeni", "role": "include"}, {"asked_as": "x", "id": "plaka", "role": "ask_about"}])
+    assert _requested_status(update, None, kb) == [{"asked_as": "beach", "resolved_to": "Akti Vouliagmeni (Vouliagmeni Municipal Beach)",
+                                                    "status": "pending", "reason": "no plan was built in this turn"}]

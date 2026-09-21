@@ -227,8 +227,9 @@ class _Turn:
 
 def _requested_status(update, itinerary, kb) -> list[dict]:
     """For every place the user named this turn: was it planned, left out (and why), or not added?"""
-    if itinerary is None:
-        return []
+    if itinerary is None:  # no plan was built this turn: the named place is recorded as requested and nothing more
+        return [{"asked_as": r["asked_as"], "resolved_to": kb[r["id"]].name, "status": "pending",
+                 "reason": "no plan was built in this turn"} for r in update.resolved if r["role"] in ("include", "must_have")]
     active = {a.id for a in itinerary.activities}
     left = {d.id: d for d in itinerary.dropped}
     out = []
@@ -257,7 +258,7 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
         return TurnResult(REPHRASE, "error", llm_calls=1)  # nothing is changed
     except Exception:  # rate limit, network, provider error: never let the model API take the conversation down
         return TurnResult(UNAVAILABLE, "error", llm_calls=1)
-    ex, backstops = apply_backstops(ex, message, has_plan=bool(session.state.plan_stops))
+    ex, backstops = apply_backstops(ex, message, has_plan=bool(session.state.plan_stops), kb=deps.kb)
     sources, intents = resolve_sources(ex), set(ex.intents)
     if intents <= {"chitchat", "unsupported"}:  # no model call for these: cheap, and nothing to inject into
         return TurnResult(UNSUPPORTED if "unsupported" in intents else CHITCHAT, "canned", extraction=ex, sources=sources, llm_calls=1, backstops=backstops)

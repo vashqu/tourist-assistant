@@ -64,3 +64,32 @@ def test_alias_clash_is_detected_and_rejected(kb):
     clash = dict(kb)
     clash["plaka"] = clash["plaka"].model_copy(update={"aliases": ["Olympieion"]})
     assert alias_conflicts(clash) == {"olympieion": ["olympieion", "plaka"]}
+
+
+# ---- typo tolerance ----
+
+@pytest.mark.parametrize("text, expected", [("akti vouliagmenis", "akti_vouliagmeni"), ("Akropolis", "acropolis"), ("philopapou", "philopappos_hill"),
+                                            ("hadrians libary", "hadrians_library"), ("olympeion", "olympieion"), ("Panathenaik Stadium", "panathenaic_stadium"),
+                                            ("acropolis musuem", "acropolis_museum")])
+def test_small_typos_still_resolve(kb, text, expected):
+    r = resolve_place(text, kb)
+    assert r.status == "resolved" and r.ids == [expected]
+
+
+@pytest.mark.parametrize("text", ["Colosseum", "Eiffel Tower", "Parthenon Nashville", "xyz"])
+def test_typo_tolerance_does_not_invent_matches(kb, text):
+    assert resolve_place(text, kb).status == "unknown"
+
+
+def test_a_corrected_word_gets_the_same_exact_match_rule(kb):
+    """'Akropolis' must mean the site (like 'the Acropolis'), not be ambiguous with the museum."""
+    assert resolve_place("Akropolis", kb).ids == ["acropolis"] and resolve_place("the Acropolis", kb).ids == ["acropolis"]
+
+
+def test_ambiguity_is_still_reported_after_a_correction(kb):
+    assert resolve_place("agoral", kb).status in ("ambiguous", "unknown")  # never a silent pick among several places
+
+
+def test_two_letter_differences_are_deliberately_not_corrected(kb):
+    """'Stadion' is two edits from 'stadium': a foreign spelling, not a typo. Loosening this invites wrong matches, so we ask."""
+    assert resolve_place("Panathenaic Stadion", kb).status == "unknown"
