@@ -8,11 +8,13 @@
 No plan is built from a half-understood message, chitchat and unsupported requests get canned replies without a
 model call, and if the writer fails the reply is still complete.
 """
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, time
 
 from tourist.backstops import apply_backstops
+from tourist.context import BlockContext as Block, TurnContext
 from tourist.extraction import Extraction, ExtractionFailed, ResolvedSources, resolve_sources
 from tourist.kb import notes_for
 from tourist.models import Attraction, PracticalNote
@@ -23,7 +25,7 @@ from tourist.render import (forecast_summary, render_cost_ledger, render_explana
 from tourist.state import Clarification, SessionState, Window, apply_extraction, context_line, describe_state, resolve_window, to_plan_request, window_from
 from tourist.travel import TravelTimes
 from tourist.weather import WeatherSnapshot, WeatherThresholds, WeatherUnavailable, is_fresh
-from tourist.writer import validate_citations
+from tourist.writer import check_numbers, validate_citations
 
 REPHRASE = "Sorry, I could not understand that. Could you say it another way?"
 UNAVAILABLE = "I am having trouble reaching my language model right now, so I could not read that. Nothing has changed; please try again in a moment."
@@ -57,16 +59,6 @@ class Session:
 
 
 @dataclass
-class Block:
-    kind: str
-    text: str
-    facts: dict | None = None  # present only if the writer should comment on it
-    places: list[str] = field(default_factory=list)  # attraction ids this block used (for the sources line)
-    used_weather: bool = False
-    used_routing: bool = False
-
-
-@dataclass
 class TurnResult:
     reply: str
     kind: str  # clarification | canned | error | blocks
@@ -78,6 +70,7 @@ class TurnResult:
     cited: list[str] = field(default_factory=list)
     invalid_citations: list[str] = field(default_factory=list)
     backstops: list[str] = field(default_factory=list)  # what code had to fill in because the model left it out
+    ungrounded: list[str] = field(default_factory=list)  # commentary sentences removed for introducing a time/price/duration that was not shown
 
 
 class _Turn:
@@ -296,28 +289,24 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
 
     # a question about places ("can I see X and Y?") changes nothing, so it restates nothing: the scratch state must not leak
     restatement = "" if checking_only else describe_state(turn.work, deps.kb, update, show_plan=not any(b.kind == "plan" for b in blocks))
-    parts = [restatement, *[b.text for b in blocks]]
-    result = TurnResult("", "blocks", blocks=[b.kind for b in blocks], extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
-    prose = [b for b in blocks if b.facts]
-    if prose and deps.writer is not None:
-        allowed = {deps.kb[i].source_id: deps.kb[i].name for b in blocks for i in b.places}
-        facts = {"USER_MESSAGE": message[:300], "FACTS": {"blocks": [b.facts for b in prose], "sources": allowed}}
-        try:
-            comment, cited, invalid = validate_citations(deps.writer(facts), set(allowed))
-            result.llm_calls += 1
-            result.cited, result.invalid_citations = cited, invalid
-            if comment:
-                parts.append(comment)
-        except Exception:  # the reply is complete without commentary
-            parts.append("(I could not add commentary just now, but the details above are complete.)")
-    if "unsupported" in intents:
-        parts.append(PARTLY_UNSUPPORTED)
     places = [deps.kb[i] for i in dict.fromkeys(i for b in blocks for i in b.places)]
     footer = sources_footer(places, any(b.used_weather for b in blocks), any(b.used_routing for b in blocks),
                             [n.title + " (" + ", ".join(n.source_urls) + ")" for n in notes_for(turn.flags, deps.notes)])
-    if footer:
-        parts.append(footer)
+    ctx = TurnContext(restatement, blocks, footer, PARTLY_UNSUPPORTED if "unsupported" in intents else "",
+                      requested=[], sources={p.source_id: p.name for p in places})  # ONE object: the reply and the writer prompt both come from it
+    result = TurnResult("", "blocks", blocks=[b.kind for b in blocks], extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
+    commentary = ""
+    if ctx.wants_prose() and deps.writer is not None:
+        bundle = ctx.writer_bundle(message)
+        try:
+            text, cited, invalid = validate_citations(deps.writer(bundle), set(ctx.sources))
+            text, result.ungrounded = check_numbers(text, ctx.shown_text() + " " + json.dumps(bundle["FACTS"], ensure_ascii=False))
+            result.llm_calls += 1
+            result.cited, result.invalid_citations = cited, invalid
+            commentary = text
+        except Exception:  # the reply is complete without commentary
+            commentary = "(I could not add commentary just now, but the details above are complete.)"
     if not checking_only:
         session.state = turn.work
-    result.reply = "\n\n".join(p for p in parts if p)
+    result.reply = ctx.render(commentary)
     return result

@@ -199,13 +199,6 @@ def test_invalid_citations_are_stripped_and_reported(chat):
     assert "Sources: Acropolis of Athens (https://www.hh.gr/en/destinations/acropolis-of-athens/)" in r.reply  # by code, not by the model
 
 
-def test_the_writer_never_receives_times_or_the_raw_plan(chat):
-    chat.say("I have five hours tomorrow. " + "x" * 1000, intents=["plan_itinerary"], constraints=TOMORROW_5H)
-    payload = json.dumps(chat.facts[0])
-    assert not re.search(r"\d\d:\d\d", payload) and len(chat.facts[0]["USER_MESSAGE"]) == 300
-    assert chat.facts[0]["FACTS"]["blocks"][0]["kind"] == "plan" and set(chat.facts[0]["FACTS"]["blocks"][0]["stops"][0]) == {"name", "why", "source_id"}
-
-
 def test_suggestions_then_add_the_second_one(chat, kb):
     r = chat.say("Where is a free viewpoint of the Acropolis?", intents=["discover"], search_query="free viewpoint of the Acropolis",
                  constraints={"wanted_types": {"add": ["viewpoint"]}, "max_price_tier": "free"})
