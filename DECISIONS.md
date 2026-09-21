@@ -106,3 +106,13 @@ Raw material for the Technical Design Note (assignment section 11).
 - Acropolis record verified from the official timetable page (hh.gr): six hour periods matched; closed dates extended (adds Mar 25, Dec 26); price 30/15 EUR; accessibility partial (lift on north side, attendant advisable) → `mobility_accessible: true` with note.
 - Source conflict recorded: official page says last entry 20 min before closing, author and reseller pages say 30. We use 30 (conservative for feasibility: safe under either rule). Lesson for interview: conflicting sources → pick the safe direction and record the conflict; do not silently choose.
 - Author-reported (not on the official page, marked [U]): heat-related midday reduction "case by case", and the booking URL `tickets.hh.gr/...` (fetch failed with redirect loop). Heat-related closures are announced ad hoc → cannot be in static data; the assistant must say hours may change in extreme heat and point to official announcements. Good candidate for the phase-4 weather scenario (high temperature ⇒ warn + shift outdoor stops to morning/evening, never claim the site is open at midday).
+
+## D6 addendum — measured (2026-09-21)
+- `paraphrase-multilingual-MiniLM-L12-v2`: `max_seq_length = 128` tokens, 384-dim vectors. Measured token counts: summaries 21–28 (fit), full descriptions 118–135 (two of three would be silently truncated). Confirms embedding `summary` only and injecting `description` into the LLM context.
+
+## D10. Record validation: Pydantic models (`tourist/models.py`), loaded by `tourist/kb.py`
+
+- **Options considered:** plain Python validation function; Pydantic models.
+- **Why this one:** typed records used across the engine; declarative field checks; `extra="forbid"` turns YAML typos into errors; cross-field rules in one place. Rules enforced at load time: booking_url requires verified; verified requires source_url + last_verified; coordinates inside the Athens box (catches swapped lat/lon); hours_periods cover every day of a leap year exactly once (no gaps/overlaps, year-wrap handled); intervals valid and open < close; all 7 weekdays present; visit_minutes ordered; id matches file name and is unique.
+- **What we gave up:** one more dependency and some Pydantic machinery to explain; validators check structure and consistency, not truth (a wrong-but-well-formed opening hour still passes; that is what `verified` and provenance comments are for).
+- **Verified by:** loading the 3 real records, and 7 deliberately broken variants (swapped coords, unverified+link, season gap, season overlap, close<open, key typo, missing weekday) all rejected. TODO: turn these into pytest tests.

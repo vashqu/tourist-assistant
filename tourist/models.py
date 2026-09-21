@@ -1,0 +1,129 @@
+"""Typed schema for attraction records (data/attractions/*.yaml).
+
+Pydantic validates every record when it is loaded, so bad data fails at startup with a clear
+message instead of producing a wrong itinerary later. See DECISIONS.md D5 for the field rationale.
+"""
+import re
+from datetime import date, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_MMDD = re.compile(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+
+
+def _mmdd(value: str) -> tuple[int, int]:
+    if not _MMDD.match(value):
+        raise ValueError(f"expected MM-DD, got {value!r}")
+    return int(value[:2]), int(value[3:])
+
+
+class HoursPeriod(BaseModel):
+    """One season: a date range (MM-DD, may wrap the year end) plus opening intervals per weekday."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_: str = Field(alias="from")
+    to: str
+    hours: dict[Weekday, list[tuple[str, str]]]  # [] = closed that weekday
+
+    @field_validator("from_", "to")
+    @classmethod
+    def _valid_mmdd(cls, v: str) -> str:
+        _mmdd(v)
+        return v
+
+    @field_validator("hours")
+    @classmethod
+    def _valid_hours(cls, hours: dict) -> dict:
+        missing = set(WEEKDAYS) - set(hours)
+        if missing:
+            raise ValueError(f"missing weekdays: {sorted(missing)}")
+        for day, intervals in hours.items():
+            for start, end in intervals:
+                if not (_HHMM.match(start) and _HHMM.match(end)) or start >= end:
+                    raise ValueError(f"{day}: bad interval {start}-{end}")
+        return hours
+
+    def contains(self, d: date) -> bool:
+        start, end, cur = _mmdd(self.from_), _mmdd(self.to), (d.month, d.day)
+        return start <= cur <= end if start <= end else cur >= start or cur <= end  # wraps year end
+
+
+class VisitMinutes(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    min: int = Field(gt=0)
+    typical: int = Field(gt=0)
+    max: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _ordered(self):
+        if not self.min <= self.typical <= self.max:
+            raise ValueError("visit_minutes must satisfy min <= typical <= max")
+        return self
+
+
+class Attraction(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a typo in a YAML key is an error, not silently ignored
+
+    id: str
+    name: str
+    type: Literal["monument", "museum", "park", "neighbourhood", "food", "beach", "other"]
+    area: str
+    lat: float
+    lon: float
+    setting: Literal["indoor", "outdoor", "mixed"]
+    hours_type: Literal["fixed", "sunrise_sunset", "always_open"]
+    hours_periods: list[HoursPeriod]
+    last_entry_minutes: int = Field(ge=0)
+    closed_dates: list[str]  # fixed MM-DD closures
+    closed_movable: list[Literal["orthodox_easter_sunday"]]  # computed in code
+    hours_note: str
+    visit_minutes: VisitMinutes
+    child_friendly: bool
+    heat_sensitive: bool
+    mobility_accessible: bool | None  # None = unknown; never default to True (safety-relevant)
+    accessibility_note: str
+    price_tier: Literal["free", "low", "medium", "high"]
+    cost_note: str
+    requires_booking: bool
+    booking_url: str | None
+    tags: list[str]
+    summary: str = Field(max_length=300)  # the only text that is embedded (model truncates at 128 tokens)
+    description: str  # full prose injected into the LLM context
+    source_id: str
+    source_url: str | None
+    verified: bool
+    last_verified: date | None
+
+    @field_validator("closed_dates")
+    @classmethod
+    def _valid_closed(cls, v: list[str]) -> list[str]:
+        for item in v:
+            _mmdd(item)
+        return v
+
+    @model_validator(mode="after")
+    def _cross_field_rules(self):
+        # Sanity check: catches swapped lat/lon (Athens is ~37.98 N, 23.73 E).
+        if not (37.5 < self.lat < 38.5 and 23.0 < self.lon < 24.5):
+            raise ValueError(f"{self.id}: coordinates outside the Athens area (lat/lon swapped?)")
+        # Rule from D5: an unverified record may not carry a booking link.
+        if self.booking_url and not self.verified:
+            raise ValueError(f"{self.id}: booking_url requires verified: true")
+        if self.verified and not (self.source_url and self.last_verified):
+            raise ValueError(f"{self.id}: verified records need source_url and last_verified")
+        if self.hours_type == "fixed":
+            self._check_periods_cover_year()
+        return self
+
+    def _check_periods_cover_year(self) -> None:
+        """Every day of the year (leap year, so 29 Feb counts) must fall in exactly one period."""
+        day = date(2024, 1, 1)
+        while day.year == 2024:
+            n = sum(p.contains(day) for p in self.hours_periods)
+            if n != 1:
+                raise ValueError(f"{self.id}: {day:%m-%d} is covered by {n} hours_periods (need exactly 1)")
+            day += timedelta(days=1)
