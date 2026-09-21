@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
 id: central_market
 name: Athens Central Market (Varvakios Agora)
+aliases: ["Central Market", "Varvakios", "Athens Central Market"]   # names a visitor might use; must be unique across places
 type: food
 area: Athinas / Omonia
 lat: 37.97987            # [G] reverse lookup at this point returns market vendors within ~20 m; the market itself is not a geocoder venue

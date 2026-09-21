@@ -2,6 +2,7 @@
 # [E] editorial estimate by the author; [R] recalled, unverified.
 id: national_historical_museum
 name: National Historical Museum (Old Parliament)
+aliases: ["National Historical Museum", "Old Parliament", "History Museum"]   # names a visitor might use; must be unique across places
 type: museum
 area: Syntagma / Old Parliament
 lat: 37.97794            # [G] reverse lookup: the Kolokotronis statue in front of the Old Parliament is ~40 m away

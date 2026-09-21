@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 
 from tourist.models import Attraction, PracticalNote
+from tourist.places import alias_conflicts
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "attractions"
 NOTES_DIR = DATA_DIR.parent / "notes"
@@ -19,6 +20,8 @@ def load_attractions(directory: Path = DATA_DIR) -> dict[str, Attraction]:
         if attraction.id != path.stem:
             raise ValueError(f"{path.name}: id {attraction.id!r} must match the file name")
         records[attraction.id] = attraction
+    if conflicts := alias_conflicts(records):
+        raise ValueError(f"names or aliases claimed by more than one place: {conflicts}")
     return records
 
 

@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
 id: panathenaic_stadium
 name: Panathenaic Stadium
+aliases: ["Panathenaic Stadium", "Kallimarmaro"]   # names a visitor might use; must be unique across places
 type: monument
 area: Pangrati / Ardittos
 lat: 37.96830            # [G] heigit pelias reverse lookup, 2026-09-21 (venue "Panathinaikon-Stadion")

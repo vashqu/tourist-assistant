@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate.
 id: national_garden
 name: National Garden
+aliases: ["National Garden", "Ethnikos Kipos"]   # names a visitor might use; must be unique across places
 type: park
 area: Syntagma / Historic Centre
 lat: 37.97360            # [G] heigit pelias, 2026-09-21; a centroid of a ~15 ha park, not an entrance

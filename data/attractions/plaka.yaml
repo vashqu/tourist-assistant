@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
 id: plaka
 name: Plaka
+aliases: ["Plaka"]   # names a visitor might use; must be unique across places
 type: neighbourhood
 area: Plaka
 lat: 37.97355            # [G] heigit pelias (neighbourhood centroid), 2026-09-21

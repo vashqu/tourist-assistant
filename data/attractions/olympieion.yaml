@@ -2,6 +2,7 @@
 # official page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
 id: olympieion
 name: Temple of Olympian Zeus (Olympieion)
+aliases: ["Olympieion", "Temple of Zeus", "Temple of Olympian Zeus"]   # names a visitor might use; must be unique across places
 type: monument
 area: Makrygianni
 lat: 37.96920            # [G] heigit pelias, 2026-09-21

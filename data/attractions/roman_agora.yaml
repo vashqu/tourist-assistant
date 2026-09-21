@@ -2,6 +2,7 @@
 # official page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
 id: roman_agora
 name: Roman Agora of Athens
+aliases: ["Roman Agora"]   # names a visitor might use; must be unique across places
 type: monument
 area: Plaka / Monastiraki
 lat: 37.97419            # [G] heigit pelias, 2026-09-21

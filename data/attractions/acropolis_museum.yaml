@@ -2,6 +2,7 @@
 # [E] editorial estimate by the author (not a source fact); [R] recalled, unverified.
 id: acropolis_museum
 name: Acropolis Museum
+aliases: ["Acropolis Museum"]   # names a visitor might use; must be unique across places
 type: museum
 area: Makrygianni / Acropolis
 lat: 37.96846            # [G] heigit pelias, 2026-09-21 (one of two duplicate results; the other was ~250 m off)

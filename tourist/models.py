@@ -102,6 +102,7 @@ class Attraction(BaseModel):
 
     id: str
     name: str
+    aliases: list[str] = []  # other names visitors use; resolved by tourist.places
     type: PlaceType
     area: str
     lat: float

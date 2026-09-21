@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
 id: changing_of_the_guard
 name: Changing of the Guard at Syntagma (Evzones)
+aliases: ["Changing of the Guard", "Evzones", "the guards at Syntagma"]   # names a visitor might use; must be unique across places
 type: other
 area: Syntagma
 lat: 37.97531            # [G] heigit pelias, Syntagma square venue, 2026-09-21 (the Tomb is at the Parliament, on the square)

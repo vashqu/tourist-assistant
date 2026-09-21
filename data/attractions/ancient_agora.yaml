@@ -2,6 +2,7 @@
 # official page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
 id: ancient_agora
 name: Ancient Agora of Athens
+aliases: ["Ancient Agora", "Agora of Athens"]   # names a visitor might use; must be unique across places
 type: monument
 area: Monastiraki / Thiseio
 lat: 37.97453            # [G] heigit pelias, 2026-09-21

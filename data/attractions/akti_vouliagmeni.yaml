@@ -1,6 +1,7 @@
 # Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
 id: akti_vouliagmeni
 name: Akti Vouliagmeni (Vouliagmeni Municipal Beach)
+aliases: ["Akti Vouliagmeni", "Vouliagmeni Beach"]   # names a visitor might use; must be unique across places
 type: beach
 area: Vouliagmeni (Athens Riviera)
 lat: 37.81364            # [G] reverse lookup: venue "A' Plaz Vouliagmenis" near Posidonos/Apollonos; good to about +-200 m

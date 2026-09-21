@@ -2,6 +2,7 @@
 # [E] editorial estimate by the author; [R] recalled, unverified.
 id: national_archaeological_museum
 name: National Archaeological Museum
+aliases: ["National Archaeological Museum", "Archaeological Museum", "NAM"]   # names a visitor might use; must be unique across places
 type: museum
 area: Exarcheia / Patission
 lat: 37.98923            # [G] heigit pelias, 2026-09-21
