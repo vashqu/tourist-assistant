@@ -11,9 +11,9 @@ hours_periods:           # [F] panathenaicstadium.gr/en/visit; daily
   - {from: "03-01", to: "10-31", hours: {daily: [["08:00", "19:00"]]}}
   - {from: "11-01", to: "02-29", hours: {daily: [["08:00", "17:00"]]}}
 last_entry_minutes: 30   # page says last entry is at closing time (19:00 / 17:00); 30 used for consistency (conservative)
-closed_dates: []         # closed dates are not stated on the official page
+closed_dates: ["05-01"]  # [U] author-reported: closed or restricted on major national holidays, notably 1 May; other dates not specified
 closed_movable: []
-hours_note: "Open daily; closing time depends on the season. The page does not state any closed dates."
+hours_note: "Open daily; closing time depends on the season. Reported closed or restricted on major national holidays, notably 1 May (author-reported; not on the official page); check before visiting on a holiday."
 visit_minutes: {min: 30, typical: 60, max: 90}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: true     # [E] open-air stadium with no shade on the track

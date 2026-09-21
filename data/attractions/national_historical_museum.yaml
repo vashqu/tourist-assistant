@@ -1,0 +1,41 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [S] search-result snippet (not fetched);
+# [E] editorial estimate by the author; [R] recalled, unverified.
+id: national_historical_museum
+name: National Historical Museum (Old Parliament)
+type: museum
+area: Syntagma / Old Parliament
+lat: 37.97794            # [G] reverse lookup: the Kolokotronis statue in front of the Old Parliament is ~40 m away
+lon: 23.73347            # [G]
+setting: indoor
+hours_type: fixed
+hours_periods:           # [F] nhmuseum.gr/en/about-us/information-for-visitors; closed on Mondays (only Tue-Sun are listed)
+  - from: "07-01"
+    to: "08-31"
+    hours: {mon: [], tue: [["10:00", "16:00"]], wed: [["10:00", "16:00"]], thu: [["10:00", "16:00"]], fri: [["10:00", "16:00"]], sat: [["10:00", "16:00"]], sun: [["10:00", "16:00"]]}
+  - from: "09-01"
+    to: "06-30"
+    hours: {mon: [], tue: [["09:00", "16:00"]], wed: [["09:00", "16:00"]], thu: [["09:00", "16:00"]], fri: [["09:00", "16:00"]], sat: [["10:00", "16:00"]], sun: [["10:00", "16:00"]]}
+last_entry_minutes: 30   # [F] last admission 15:30 (reduced tickets 15:15-15:30)
+closed_dates: ["01-01", "01-06", "05-01", "08-15", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F] page says "Easter Sunday" (assumed Orthodox)
+hours_note: "Closed on Mondays. Hours differ between July-August and the rest of the year."
+visit_minutes: {min: 45, typical: 75, max: 120}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E] indoor
+mobility_accessible: null   # unknown: the official page states nothing; a search snippet mentions a stair seat lift (unverified)
+accessibility_note: "The official visitor page does not state accessibility information. Not verified."
+price_tier: low          # [F] general admission 10 EUR (see D5 tier definitions)
+cost_note: "Permanent exhibition 10 EUR, reduced 5 EUR; combined ticket 15 EUR / 8 EUR (as of last_verified). Free on the first Sunday of the month (Nov-Feb), 25 Mar, 18 May and 28 Oct; check the official site."
+requires_booking: false  # [E] not stated for the Athens museum
+booking_url: null
+tags: [museum, history, greek-history, old-parliament, indoor, air-conditioned, rainy-day, syntagma]
+summary: "History museum housed in the Old Parliament building on Stadiou Street, a short walk from Syntagma."   # embedded
+description: >-
+  The National Historical Museum is housed in the Old Parliament Building at 13 Stadiou Street in central
+  Athens. It is an indoor museum and is closed on Mondays. The collection itself is not described on the
+  pages used for this record, so ask for details only if they appear in another source.
+  # [E] written by the author; the official visitor page gives practical information only.
+source_id: national_historical_museum_official_01
+source_url: https://nhmuseum.gr/en/about-us/information-for-visitors
+verified: true
+last_verified: "2026-09-21"

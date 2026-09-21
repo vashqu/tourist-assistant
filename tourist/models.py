@@ -73,6 +73,24 @@ class VisitMinutes(BaseModel):
         return self
 
 
+class ScheduledEvent(BaseModel):
+    """A happening at fixed times (e.g. a ceremony), separate from opening hours."""
+    model_config = ConfigDict(extra="forbid")
+
+    days: list[Weekday]
+    start: str  # HH:MM
+    repeat_every_minutes: int | None = Field(default=None, gt=0)  # e.g. 60 = every hour from `start`
+    duration_minutes: int | None = Field(default=None, gt=0)  # None = not stated by the source
+    note: str
+
+    @field_validator("start")
+    @classmethod
+    def _valid_start(cls, v: str) -> str:
+        if not _HHMM.match(v):
+            raise ValueError(f"expected HH:MM, got {v!r}")
+        return v
+
+
 class Attraction(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a YAML key is an error, not silently ignored
 
@@ -83,7 +101,7 @@ class Attraction(BaseModel):
     lat: float
     lon: float
     setting: Literal["indoor", "outdoor", "mixed"]
-    hours_type: Literal["fixed", "sunrise_sunset", "always_open"]
+    hours_type: Literal["fixed", "sunrise_sunset", "always_open", "unknown"]  # unknown = source states no hours
     hours_periods: list[HoursPeriod]
     last_entry_minutes: int = Field(ge=0)
     closed_dates: list[str]  # fixed MM-DD closures
@@ -101,6 +119,7 @@ class Attraction(BaseModel):
     tags: list[str]
     summary: str = Field(max_length=300)  # the only text that is embedded (model truncates at 128 tokens)
     description: str  # full prose injected into the LLM context
+    scheduled_events: list[ScheduledEvent] = []
     source_id: str
     source_url: str | None
     verified: bool
@@ -125,6 +144,8 @@ class Attraction(BaseModel):
             raise ValueError(f"{self.id}: verified records need source_url and last_verified")
         if self.hours_type == "fixed":
             self._check_periods_cover_year()
+        elif self.hours_periods:
+            raise ValueError(f"{self.id}: hours_periods must be empty unless hours_type is 'fixed'")
         return self
 
     def _check_periods_cover_year(self) -> None:
@@ -135,3 +156,25 @@ class Attraction(BaseModel):
             if n != 1:
                 raise ValueError(f"{self.id}: {day:%m-%d} is covered by {n} hours_periods (need exactly 1)")
             day += timedelta(days=1)
+
+
+class PracticalNote(BaseModel):
+    """Visitor information that is not an attraction (e.g. heat safety). One document per note."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    title: str
+    category: Literal["safety", "practical"]
+    tags: list[str]
+    summary: str = Field(max_length=300)  # embedded together with title and tags
+    description: str  # injected into the LLM context
+    source_id: str
+    source_urls: list[str]  # notes often combine several sources
+    verified: bool
+    last_verified: date | None
+
+    @model_validator(mode="after")
+    def _verified_needs_sources(self):
+        if self.verified and not (self.source_urls and self.last_verified):
+            raise ValueError(f"{self.id}: verified notes need source_urls and last_verified")
+        return self

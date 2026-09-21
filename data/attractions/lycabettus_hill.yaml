@@ -1,4 +1,5 @@
-# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [U] stated by the author, not
+# machine-verified; [E] editorial estimate by the author; [R] recalled, unverified.
 id: lycabettus_hill
 name: Lycabettus Hill
 type: park
@@ -11,26 +12,26 @@ hours_periods: []
 last_entry_minutes: 0
 closed_dates: []
 closed_movable: []
-hours_note: "Public hill, reachable on foot or by funicular. The funicular is said to run 365 days a year, but its timetable and fares were NOT verified; check with the operator before relying on it."
+hours_note: "Public hill, open at all times. Shops and restaurants at the top keep their own hours."
 visit_minutes: {min: 30, typical: 60, max: 120}   # [E]
-child_friendly: true     # [E] the climb is steep; the funicular is the easier option
+child_friendly: true     # [E] the walk up is steep with stairs
 heat_sensitive: true     # [E] exposed hillside
-mobility_accessible: null   # unknown: the official guide does not address it; the climb has steps
-accessibility_note: "The official guide does not address accessibility. The walk up involves stairs; the funicular is an alternative (details not verified)."
-price_tier: free         # walking up is free; funicular fares are unverified
-cost_note: "Visiting the hill is free. The funicular is a paid ride; current fares were not verified."
+mobility_accessible: null   # [U] partial: reachable by car (author-reported); the walk up involves stairs
+accessibility_note: "Reachable by car (author-reported). The walk up involves stairs; the official guide does not address accessibility."
+price_tier: free
+cost_note: "Visiting the hill is free."
 requires_booking: false
 booking_url: null
-tags: [viewpoint, views, sunset, panorama, hill, hike, church, free, funicular, kolonaki]
+tags: [viewpoint, views, sunset, panorama, hill, hike, church, free, kolonaki]
 summary: "Athens' best-known viewpoint: a 277 m hill with a summit church and panoramic views over the city."   # embedded
 description: >-
   Lycabettus Hill stands 277 metres high and is the second highest viewpoint in wider Athens, after
   Tourkovounia. The official Athens guide describes it as offering arguably the best panorama of downtown
   Athens. The Church of Saint George is at the summit, and the Church of Saint Isidore is built inside a
-  cave on the south-west side. You can reach the top on foot by stairs or by the cable car (funicular)
-  from Aristippou Street in Kolonaki. The open-air theatre is described as no longer operational.
+  cave on the south-west side. You can reach the top on foot by stairs, and the summit is reported to be
+  reachable by car. The open-air theatre is described as no longer operational.
   # [E] written by the author from the official guide; not copied.
 source_id: lycabettus_hill_official_01
 source_url: https://www.thisisathens.org/sights/lycabettus-hill
-verified: true   # description from the official guide; hours/fares for the funicular are explicitly unverified
+verified: true
 last_verified: "2026-09-21"

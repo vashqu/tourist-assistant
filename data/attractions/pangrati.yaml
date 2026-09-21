@@ -1,0 +1,37 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+id: pangrati
+name: Pangrati
+type: neighbourhood
+area: Pangrati
+lat: 37.97009            # [G] heigit pelias (neighbourhood centroid), 2026-09-21
+lon: 23.74658            # [G]
+setting: outdoor
+hours_type: always_open  # [E] public streets; the official guide states no hours
+hours_periods: []
+last_entry_minutes: 0
+closed_dates: []
+closed_movable: []
+hours_note: "Public streets, open at all times. Individual cafes, restaurants and shops keep their own hours; none are listed here."
+visit_minutes: {min: 45, typical: 90, max: 180}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E] shaded squares and a semi-pedestrian street
+mobility_accessible: null   # unknown: not stated
+accessibility_note: "The official guide does not address accessibility."
+price_tier: free
+cost_note: "Walking the neighbourhood is free; cafes and restaurants charge their own prices."
+requires_booking: false
+booking_url: null
+tags: [neighbourhood, cafes, restaurants, food, local, squares, residential, quiet, artsy, coffee]
+summary: "Local, leafy neighbourhood of cafes, restaurants and squares near the Panathenaic Stadium, where Athenians hang out."   # embedded
+description: >-
+  Pangrati is described by the official Athens guide as the quintessential middle-class neighbourhood with a
+  definite artsy aura, centrally located but with a detached mood. It has shops, restaurants, small bars and
+  green spaces. Platia Proskopon is a small leafy square with cafes and restaurants, Platia Varnava is the
+  livelier square with cafe activity around it, and Empedokleous is a shaded semi-pedestrian street. Cafe
+  overflow extends along Amynta and Archelaou streets. Nearby landmarks include the Panathenaic Stadium and
+  the First Cemetery of Athens. Specific venue names and hours are not covered here.
+  # [E] written by the author from the official guide; not copied.
+source_id: pangrati_official_01
+source_url: https://www.thisisathens.org/neighbourhoods/pangrati-mets-guide
+verified: true
+last_verified: "2026-09-21"

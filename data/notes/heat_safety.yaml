@@ -1,0 +1,25 @@
+# Provenance key: [F] fetched on last_verified; [U] stated by the author, not machine-verified; [R] recalled.
+id: heat_safety
+title: Staying safe in hot weather
+category: safety
+tags: [heat, hot, heatwave, summer, sun, midday, hydration, heatstroke, safety, children, elderly, sunscreen]
+summary: "Advice for hot days: avoid the midday sun, sightsee early or late, drink water regularly, and know the signs of heatstroke."   # embedded
+description: >-
+  In summer, do not climb the Acropolis in the middle of the day; go early in the morning or shortly before
+  sunset, because no sunscreen can save you from heatstroke (official Athens guide). The World Health Organization
+  advises avoiding going outside during the hottest time of the day and doing any strenuous activity in the
+  coolest part of the day, drinking water regularly (about one cup per hour, at least 2 to 3 litres a day),
+  avoiding alcohol and too much caffeine, and wearing light, loose clothing with a wide-brimmed hat and
+  sunglasses. Milder symptoms such as dizziness, weakness, thirst or headache call for moving to a cool place and
+  drinking water. Feeling faint, dizzy or nauseous, stopping sweating, delirium or loss of consciousness are signs
+  of heatstroke: call emergency medical help immediately (112 is the European emergency number). Older people over
+  65, people with heart, lung or kidney conditions or a disability, people living alone, infants and children are
+  at higher risk. During extreme heat, midday hours at archaeological sites such as the Acropolis may be reduced
+  case by case (author-reported): check the site's official announcements before going.
+  # [E] written by the author from the two sources below; 112 is recalled general knowledge [R].
+source_id: heat_safety_official_01
+source_urls:
+  - https://www.thisisathens.org/useful-tips/dos-donts
+  - https://www.who.int/news-room/questions-and-answers/item/heatwaves-how-to-stay-cool
+verified: true
+last_verified: "2026-09-21"

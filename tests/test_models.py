@@ -73,3 +73,31 @@ def test_daily_shorthand_expands_to_all_weekdays(raw):
     period = Attraction.model_validate(raw).hours_periods[0]
     assert set(period.hours) == {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
     assert period.hours["sun"] == [("08:00", "20:00")]
+
+
+def test_unknown_hours_type_needs_no_periods(raw):
+    raw["hours_type"], raw["hours_periods"] = "unknown", []
+    assert Attraction.model_validate(raw).hours_type == "unknown"
+
+
+def test_periods_are_rejected_unless_hours_type_is_fixed(raw):
+    raw["hours_type"] = "always_open"  # museum record still carries hours_periods
+    with pytest.raises(ValidationError, match="must be empty"):
+        Attraction.model_validate(raw)
+
+
+def test_scheduled_event_validation(raw):
+    raw["scheduled_events"] = [{"days": ["sun"], "start": "11:00", "note": "ceremony"}]
+    assert Attraction.model_validate(raw).scheduled_events[0].start == "11:00"
+    raw["scheduled_events"] = [{"days": ["sun"], "start": "25:00", "note": "bad"}]
+    with pytest.raises(ValidationError, match="HH:MM"):
+        Attraction.model_validate(raw)
+
+
+def test_verified_note_needs_sources():
+    from tourist.kb import load_notes
+    from tourist.models import PracticalNote
+    note = next(iter(load_notes().values())).model_dump()
+    note["source_urls"] = []
+    with pytest.raises(ValidationError, match="need source_urls"):
+        PracticalNote.model_validate(note)

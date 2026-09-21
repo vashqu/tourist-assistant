@@ -10,7 +10,7 @@ from pathlib import Path
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-from tourist.models import Attraction
+from tourist.models import Attraction, PracticalNote
 
 EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 CHROMA_DIR = Path(__file__).resolve().parent.parent / "data" / "chroma"
@@ -33,31 +33,40 @@ def retrieval_text(a: Attraction) -> str:
     return f"{a.name}. {a.area}. {', '.join(a.tags)}. {a.summary}"
 
 
-def build_index(kb: dict[str, Attraction]) -> int:
+def note_text(n: PracticalNote) -> str:
+    return f"{n.title}. {', '.join(n.tags)}. {n.summary}"
+
+
+def build_index(kb: dict[str, Attraction], notes: dict[str, PracticalNote] | None = None) -> int:
     """(Re)build the index from scratch so it can never drift from the YAML records."""
+    notes = notes or {}
+    if overlap := set(kb) & set(notes):
+        raise ValueError(f"ids used by both an attraction and a note: {sorted(overlap)}")
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     if COLLECTION in [c.name for c in client.list_collections()]:
         client.delete_collection(COLLECTION)
-    records = list(kb.values())
+    attractions, note_list = list(kb.values()), list(notes.values())
     _collection().add(
-        ids=[a.id for a in records],
-        embeddings=_model().encode([retrieval_text(a) for a in records]).tolist(),
-        documents=[a.description for a in records],  # what the LLM will read
+        ids=[a.id for a in attractions] + [n.id for n in note_list],
+        embeddings=_model().encode(
+            [retrieval_text(a) for a in attractions] + [note_text(n) for n in note_list]
+        ).tolist(),
+        documents=[a.description for a in attractions] + [n.description for n in note_list],  # what the LLM reads
         metadatas=[
-            {"source_id": a.source_id, "type": a.type, "setting": a.setting,
+            {"kind": "attraction", "source_id": a.source_id, "type": a.type, "setting": a.setting,
              "price_tier": a.price_tier, "child_friendly": a.child_friendly}
-            for a in records
-        ],
+            for a in attractions
+        ] + [{"kind": "note", "source_id": n.source_id, "category": n.category} for n in note_list],
     )
-    return len(records)
+    return len(attractions) + len(note_list)
 
 
 def retrieve(query: str, k: int = 3, where: dict | None = None) -> list[dict]:
-    """Top-k attractions for a query: [{"id", "source_id", "distance"}], closest first."""
+    """Top-k documents for a query: [{"id", "kind", "source_id", "distance"}], closest first."""
     res = _collection().query(
         query_embeddings=_model().encode([query]).tolist(), n_results=k, where=where
     )
     return [
-        {"id": i, "source_id": m["source_id"], "distance": round(d, 3)}
+        {"id": i, "kind": m["kind"], "source_id": m["source_id"], "distance": round(d, 3)}
         for i, m, d in zip(res["ids"][0], res["metadatas"][0], res["distances"][0])
     ]

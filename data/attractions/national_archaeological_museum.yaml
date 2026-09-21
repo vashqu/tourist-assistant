@@ -25,12 +25,12 @@ hours_note: "Hours change by season and by weekday: on Tuesdays the museum opens
 visit_minutes: {min: 60, typical: 120, max: 180}   # [E]
 child_friendly: true     # [E]
 heat_sensitive: false    # [E] indoor
-mobility_accessible: null   # unknown: page lists an elevator and WC but does not state wheelchair access
-accessibility_note: "The official page lists an elevator and WC; wheelchair access is not explicitly stated."
+mobility_accessible: true   # [U] author-reported: elevators and accessible entrances; the official page only lists an elevator and WC
+accessibility_note: "Reported accessible, with elevators and accessible entrances (author-reported); the official page itself lists only an elevator and WC."
 price_tier: medium       # [F] full 20 EUR (see D5 tier definitions)
 cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
-requires_booking: false  # [E] online tickets exist; timed entry is not stated on the page
-booking_url: "https://tickets.hh.gr/en/venues/national-archaeological-museum"   # [S] URL from search results; fetch not attempted
+requires_booking: true   # [U] author-confirmed: timed entry is required (not stated on the timetable page)
+booking_url: "https://tickets.hh.gr/en/venues/national-archaeological-museum"   # [U] confirmed by the author as the official ticket page
 tags: [museum, ancient, history, sculpture, bronze, gold, art, indoor, air-conditioned, rainy-day]
 summary: "Greece's biggest archaeological museum, with masterpieces of ancient Greek sculpture, bronzes and gold from 7000 BC to AD 500."   # embedded
 description: >-

@@ -1,0 +1,37 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [S] search-result snippet of an official
+# page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
+id: philopappos_hill
+name: Philopappos Hill (Hill of the Muses)
+type: park
+area: Koukaki / Philopappou
+lat: 37.96720            # [G] heigit pelias, Philopappos Monument venue, 2026-09-21
+lon: 23.72140            # [G]
+setting: outdoor
+hours_type: always_open  # [E] public hill; the official page states no access times
+hours_periods: []
+last_entry_minutes: 0
+closed_dates: []
+closed_movable: []
+hours_note: "Public hill; the official page states no access times."
+visit_minutes: {min: 45, typical: 90, max: 150}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: false    # [E] pine and cypress shade on many paths [S]; the summit is exposed
+mobility_accessible: null   # [F] partial: rough stone paving; "predominantly step-free" but not fully accessible
+accessibility_note: "The official accessible-routes page describes rough stone paving and a path that is predominantly step-free but not fully accessible; it has no accessibility recording for this site."
+price_tier: free         # [F] "Free entrance"
+cost_note: "Free entrance."
+requires_booking: false
+booking_url: null
+tags: [hill, viewpoint, views, acropolis-view, sunset, nature, walk, free, pnyx, ancient, shade, quiet]
+summary: "Pine-covered hill facing the Acropolis with a marble monument and one of the best views of the Parthenon, free to visit."   # embedded
+description: >-
+  Philopappos Hill, also called the Hill of the Muses, rises just south-west of the Acropolis. On it lies
+  the Pnyx, the forested hilltop clearing where the Athenian assembly gathered in the earliest days of
+  democracy, with views of the Parthenon. According to the official guide the hill is crowned by a marble
+  monument to a Roman consul, Philopappos, and is a good vantage point over the city and out to sea.
+  Entrance is free. The paths have rough stone paving.
+  # [E] written by the author from the official pages; not copied.
+source_id: philopappos_hill_official_01
+source_url: https://accessibleroutes.thisisathens.org/en/mobility-ancient-athens-uncovered/philopappou-hill-hill-of-the-muses-pnyx-hill-of-the-nymphs/
+verified: true   # description, terrain, free entrance from the fetched page; monument details from a guide snippet [S]
+last_verified: "2026-09-21"

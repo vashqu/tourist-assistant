@@ -1,0 +1,36 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [E] editorial estimate; [R] recalled.
+id: akti_vouliagmeni
+name: Akti Vouliagmeni (Vouliagmeni Municipal Beach)
+type: beach
+area: Vouliagmeni (Athens Riviera)
+lat: 37.81364            # [G] reverse lookup: venue "A' Plaz Vouliagmenis" near Posidonos/Apollonos; good to about +-200 m
+lon: 23.77768            # [G]
+setting: outdoor
+hours_type: unknown      # the official guide states no opening hours or season
+hours_periods: []
+last_entry_minutes: 0
+closed_dates: []
+closed_movable: []
+hours_note: "Opening hours and season are not stated by the official Athens guide; check locally before travelling. The beach is on the coast, roughly 40 minutes from central Athens (per the guide, for Vouliagmeni)."
+visit_minutes: {min: 90, typical: 180, max: 300}   # [E] excludes travel time
+child_friendly: true     # [E] the guide mentions a playground
+heat_sensitive: true     # [E]
+mobility_accessible: null   # unknown: not stated
+accessibility_note: "The official guide does not address accessibility."
+price_tier: low          # [F] 5 EUR entry
+cost_note: "5 EUR entry (official Athens guide, as of last_verified); check locally."
+requires_booking: false
+booking_url: null
+tags: [beach, swimming, sea, family, riviera, playground, sunloungers, picnic, far-from-centre, day-trip]
+summary: "Well-kept municipal beach on the Athens Riviera, about 40 minutes from the centre, with sunloungers, cafes and a playground."   # embedded
+description: >-
+  Akti Vouliagmeni is a municipal beach in Vouliagmeni, where Posidonos and Apollonos avenues converge. The
+  official Athens guide describes it as one of the city's best-groomed municipal beaches, with 5 EUR entry that
+  includes sunloungers, wide grassy strips for picnics and ballgames, tennis and volleyball courts, cafes, a
+  playground and an aqua inflatable park. Vouliagmeni is described as about 40 minutes from the city, so this is
+  a separate trip from central sightseeing, not a quick stop.
+  # [E] written by the author from the official guide; not copied.
+source_id: akti_vouliagmeni_official_01
+source_url: https://www.thisisathens.org/neighbourhoods/vouliagmeni-guide
+verified: true   # entry fee, facilities and location fetched; opening hours are explicitly unknown
+last_verified: "2026-09-21"
