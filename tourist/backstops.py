@@ -60,8 +60,8 @@ def apply_backstops(ex: Extraction, message: str, has_plan: bool, kb=None) -> tu
     generic = [m for m in ex.place_mentions if m.role in ("include", "must_have") and m.text and _GENERIC_PLACE.search(m.text)]
     if generic:  # "important sites", "a place to eat" describe what the user wants; they are not names to look up
         ex.place_mentions = [m for m in ex.place_mentions if m not in generic]
-        if any(_EATING.search(m.text) for m in generic) and "local food" not in c.interests.add:
-            c.interests.add.append("local food")
+        if any(_EATING.search(m.text) for m in generic) and "food" not in c.wanted_types.add:
+            c.wanted_types.add.append("food")  # "a place to eat" = at least one food place in the plan; it is not an interest that skews every pick
         applied.append("generic place description(s) " + ", ".join(repr(m.text) for m in generic) + " treated as wishes, not place names")
 
     if kb is not None and set(ex.intents) <= {"chitchat", "discover", "unsupported"} and not ex.place_mentions:

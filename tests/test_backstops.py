@@ -110,7 +110,7 @@ def test_generic_descriptions_are_wishes_not_place_names():
     """Live: 'make me a plan with some important sites and a place to eat' produced two 'unknown place' questions and no plan."""
     out, applied = apply_backstops(ex(intents=["plan_itinerary"], place_mentions=[{"role": "include", "text": "important sites"}, {"role": "include", "text": "place to eat"}]),
                                    "make me a plan with some important sites and a place to eat", has_plan=False)
-    assert out.place_mentions == [] and "local food" in out.constraints.interests.add and applied
+    assert out.place_mentions == [] and out.constraints.wanted_types.add == ["food"] and out.constraints.interests.add == [] and applied
 
 
 def test_real_place_names_are_never_treated_as_generic():
@@ -144,7 +144,7 @@ def test_live_turn_1_plans_instead_of_asking_about_important_sites(kb, index, we
                  intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "date", "date": "2026-09-23"}, "start": "10:00", "end": "19:00"}},
                  place_mentions=[{"role": "include", "text": "important sites"}, {"role": "include", "text": "place to eat"}])
     assert r.kind == "blocks" and "Your plan for Wednesday 23 September" in r.reply and "do not have" not in r.reply
-    assert "local food" in chat.session.state.interests
+    assert "food" in chat.session.state.wanted_types and chat.session.state.interests == []
 
 
 def test_live_turns_add_the_beach_then_i_meant_akti(kb, index, weather):  # noqa: F811

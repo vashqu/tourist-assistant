@@ -153,7 +153,11 @@ class _Turn:
     def plan_block(self) -> Block | Clarification:
         d = self.deps
         before = self.shown_before
-        built = build_plan(self.work, d.kb, d.retriever, d.travel, self.weather, self.now, d.thresholds, query=self.ex.search_query)
+        # for a fresh plan every wanted type is ensured; on a change only the types asked for in THIS message (an earlier "where is
+        # a viewpoint?" must not add a viewpoint to a plan later)
+        ensure = list(self.ex.constraints.wanted_types.add) if self.work.plan_stops else None
+        built = build_plan(self.work, d.kb, d.retriever, d.travel, self.weather, self.now, d.thresholds, query=self.ex.search_query,
+                           ensure_types=ensure)
         if built.clarification:
             return built.clarification
         self.work = built.state

@@ -81,9 +81,10 @@ def _eligible(state: SessionState, a: Attraction, slot: Slot | None, avoid: set[
     return True
 
 
-def _pool(state, kb, slot, avoid, used=frozenset()) -> tuple[list[Attraction], list[str]]:
-    """Eligible places; if none, loosen wanted_types then the standing setting preference, and say so."""
-    relaxed: set[str] = set()
+def _pool(state, kb, slot, avoid, used=frozenset(), types_filter=True) -> tuple[list[Attraction], list[str]]:
+    """Eligible places; if none, loosen wanted_types then the standing setting preference, and say so.
+    `types_filter=False` (plans) ignores wanted_types here: for a plan they mean "at least one of each", handled by seeding."""
+    relaxed: set[str] = set() if types_filter else {"wanted_types"}
     notes: list[str] = []
     while True:
         pool = [a for a in kb.values() if _eligible(state, a, slot, avoid | set(used), relaxed)]
@@ -98,9 +99,11 @@ def _pool(state, kb, slot, avoid, used=frozenset()) -> tuple[list[Attraction], l
             notes.append("Nothing matched " + ("the kind of place you asked for" if step == "wanted_types" else f"your {state.setting_preference} preference") + ", so I loosened it.")
 
 
-def _scores(state: SessionState, pool: list[Attraction], retriever: Retriever | None, query: str | None, notes: list[str]) -> dict[str, float]:
+def _scores(state: SessionState, pool: list[Attraction], retriever: Retriever | None, query: str | None, notes: list[str],
+            types_filter: bool = True) -> dict[str, float]:
     importance = {a.id: (a.importance - 1) / 2 for a in pool}
-    terms = " ".join([*state.interests, *state.wanted_types, query or ""]).strip()
+    # type words are structural, not interests: they only steer suggestions (where they are also a filter), never a plan
+    terms = " ".join([*state.interests, *(state.wanted_types if types_filter else []), query or ""]).strip()
     if not terms or retriever is None:
         return importance
     try:
@@ -130,19 +133,27 @@ def _why(state: SessionState, a: Attraction, near: tuple[str, int] | None, kb) -
     return reasons
 
 
+def _central(pid: str, kb: dict[str, Attraction], travel: TravelTimes) -> bool:
+    """A place is central if the median walk to the other places is at most an hour. A far place (the beach) must never be the
+    first stop of a plan: everything else would then be hours away from it."""
+    walks = sorted(travel.minutes(pid, other) for other in kb if other != pid)
+    return walks[len(walks) // 2] <= 60
+
+
 def _nearest(a: str, chosen: list[str], travel: TravelTimes) -> tuple[str, int] | None:
     return min(((c, travel.minutes(c, a)) for c in chosen), key=lambda x: x[1]) if chosen else None
 
 
 def _ranked(state: SessionState, kb, retriever, travel, slot: Slot | None, avoid: set[str], query: str | None,
-            pace: str, remaining: int | None, notes: list[str], used: set[str] = frozenset()) -> list[tuple[str, float]]:
+            pace: str, remaining: int | None, notes: list[str], used: set[str] = frozenset(),
+            types_filter: bool = True) -> list[tuple[str, float]]:
     """Eligible places, best first, as (id, adjusted score). `remaining` (minutes) is only an estimate: the planner,
     which knows opening hours and the forecast, is the real judge."""
-    pool, pool_notes = _pool(state, kb, slot, avoid, used)
+    pool, pool_notes = _pool(state, kb, slot, avoid, used, types_filter)
     notes += [n for n in pool_notes if n not in notes]
     if not pool:
         return []
-    scores = _scores(state, pool, retriever, query, notes)
+    scores = _scores(state, pool, retriever, query, notes, types_filter)
     ranked = []
     for a in pool:
         near = _nearest(a.id, state.plan_stops, travel)
@@ -154,15 +165,17 @@ def _ranked(state: SessionState, kb, retriever, travel, slot: Slot | None, avoid
 
 
 def propose(state: SessionState, kb: dict[str, Attraction], retriever: Retriever | None, travel: TravelTimes,
-            budget_minutes: int, pace: str = "normal", avoid: set[str] | None = None, query: str | None = None) -> Proposal:
+            budget_minutes: int, pace: str = "normal", avoid: set[str] | None = None, query: str | None = None,
+            ensure_types: list[str] | None = None) -> Proposal:
     """Fill each open slot with one place; if the plan is empty, build one that fits the time budget (an estimate;
-    build_plan verifies it with the planner). Does not mutate `state`."""
+    build_plan verifies it with the planner). For a plan, wanted types mean "at least one of each": the plan is seeded
+    with the best place of each wanted type, then filled freely. Does not mutate `state`."""
     out, avoid = Proposal(), set(avoid or ()) | {s.replaces for s in state.open_slots}
     chosen = list(state.plan_stops)
 
     def pick(slot: Slot | None, remaining: int | None) -> str | None:
         ranked = _ranked(state.model_copy(update={"plan_stops": chosen}), kb, retriever, travel, slot, avoid,
-                         query, pace, remaining, out.notes, used=set(out.stops))
+                         query, pace, remaining, out.notes, used=set(out.stops), types_filter=False)
         if not ranked:
             return None
         best = ranked[0][0]
@@ -180,6 +193,28 @@ def propose(state: SessionState, kb: dict[str, Attraction], retriever: Retriever
         chosen.append(chosen_id)
     if not state.plan_stops and not state.open_slots:  # a fresh plan: fill the time budget
         used = 0
+        deferred = []
+
+        def seed_type(wanted: str, allow_far_first: bool) -> bool:
+            nonlocal used
+            if any(kb[c].type == wanted for c in chosen):
+                return True
+            seed = pick(Slot(replaces="", types=[wanted]), int(budget_minutes * FILL_FRACTION) - used)
+            if seed is None:
+                out.notes.append(f"I could not find a {wanted} place that fits your preferences and the time you have.")
+                return False
+            if not chosen and not allow_far_first and not _central(seed, kb, travel):
+                deferred.append(wanted)  # a far place cannot anchor the plan; it is tried again once the plan exists
+                return False
+            near = _nearest(seed, chosen, travel)
+            used += _visit(kb[seed], pace) + (near[1] if near else 0)
+            out.reasons[seed].insert(0, f"you asked for a {wanted} place")
+            out.stops.append(seed)
+            chosen.append(seed)
+            return True
+
+        for wanted in (state.wanted_types if ensure_types is None else ensure_types):  # "a place to eat", "important sites": one of each kind
+            seed_type(wanted, allow_far_first=False)
         while len(chosen) < MAX_STOPS:
             chosen_id = pick(None, int(budget_minutes * FILL_FRACTION) - used)
             if chosen_id is None:
@@ -188,6 +223,8 @@ def propose(state: SessionState, kb: dict[str, Attraction], retriever: Retriever
             used += _visit(kb[chosen_id], pace) + (near[1] if near else 0)
             out.stops.append(chosen_id)
             chosen.append(chosen_id)
+        for wanted in deferred:  # far kinds of place (a beach) only if they still fit next to the plan that now exists
+            seed_type(wanted, allow_far_first=True)
         if not out.stops:
             out.notes.append("I could not find places that match your preferences and fit the time you have.")
     return out
@@ -219,7 +256,7 @@ def _replan(state: SessionState, kb, travel, weather, now, thresholds, lock: lis
 
 def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retriever | None, travel: TravelTimes,
                weather: WeatherSnapshot | None, now: datetime, thresholds: WeatherThresholds | None = None,
-               query: str | None = None) -> BuiltPlan:
+               query: str | None = None, ensure_types: list[str] | None = None) -> BuiltPlan:
     """State -> plan. A fresh plan is proposed to ~85% of the window and then topped up. An existing plan is kept as
     it is (same stops, same relative order) and only its gaps are filled: slots opened by 'replace' or an
     exclusion, and stops the planner had to drop. Every candidate is verified by the planner before it is accepted.
@@ -235,7 +272,7 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
     fresh = not s.plan_stops  # only plans the proposer built are topped up; a user's own list is never padded
     if fresh:
         s.open_slots = []
-        proposal = propose(s, kb, retriever, travel, minutes, pace, query=query)
+        proposal = propose(s, kb, retriever, travel, minutes, pace, query=query, ensure_types=ensure_types)
         built.notes += proposal.notes
         apply_proposal(s, proposal)
         if not s.plan_stops:
@@ -248,6 +285,10 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
     pending += [{"slot": Slot(replaces=d.id, setting="indoor" if "rain" in d.reason else None), "name": d.name,
                  "from_state": False, "rain": "rain" in d.reason} for d in itinerary.dropped
                 if d.id not in s.must_have and not d.user_requested]  # a place the user asked for is reported, not swapped for another
+    wanted_types = ensure_types if ensure_types is not None else (s.wanted_types if fresh else [])  # plans: at least one of each
+    present = {kb[a.id].type for a in itinerary.activities}
+    pending += [{"slot": Slot(replaces="", types=[t]), "name": f"a {t} place", "from_state": False, "type": t}
+                for t in wanted_types if t not in present]
     for _ in range(MAX_STOPS):
         slack = _slack(itinerary)
         must_have_failed = any(n.startswith("Cannot build") for n in itinerary.notes)  # not something to paper over
@@ -256,7 +297,7 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
         item = pending[0] if pending else None
         active = [a.id for a in itinerary.activities]
         current = s.model_copy(update={"plan_stops": active, "open_slots": []})
-        ranked = _ranked(current, kb, retriever, travel, item["slot"] if item else None, tried, query, pace, None, built.notes)
+        ranked = _ranked(current, kb, retriever, travel, item["slot"] if item else None, tried, query, pace, None, built.notes, types_filter=False)
         accepted = None
         for candidate, _score in ranked[:MAX_TRIES]:  # the planner verifies each candidate: hours, forecast, walking
             trial = current.model_copy(deep=True)
@@ -271,12 +312,17 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
             break
         candidate, trial, retry = accepted
         if item:
-            if item["from_state"]:
+            if item.get("type"):
+                built.notes.append(f"You asked for a {item['type']} place, so I added {kb[candidate].name}.")
+            elif item["from_state"]:
                 built.notes.append(f"I replaced {item['name']} with {kb[candidate].name}.")
             else:
                 built.notes.append(f"{item['name']} did not fit" + (" because rain is forecast" if item.get("rain") else "") + f", so I added {kb[candidate].name} instead.")
             pending.pop(0)
         s, itinerary = trial, retry
+    for item in pending:  # a wanted kind of place that could not be fitted is said, not dropped silently
+        if item.get("type") and not any(f"a {item['type']} place" in n for n in built.notes):
+            built.notes.append(f"I could not fit {item['name']} into your plan.")
     unfilled = [item for item in pending if item["from_state"]]
     for item in unfilled:
         setting = f" ({item['slot'].setting})" if item["slot"].setting else ""

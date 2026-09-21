@@ -66,7 +66,7 @@ def test_wheelchair_only_ever_gets_full_access_places(kb, tt, index, weather):
 def test_wheelchair_filter_is_never_relaxed_even_when_the_user_wants_a_beach(kb, tt, index, weather):
     built = build_plan(state(minutes=480, mobility="wheelchair", wanted_types=["beach"]), kb, index, tt, weather, NOW)
     assert all(kb[i].accessibility == "full" for i in built.state.plan_stops)  # the beach has unknown access
-    assert any("loosened" in n for n in built.notes)  # the kind-of-place preference was relaxed, access was not
+    assert any("could not find a beach place" in n for n in built.notes)  # said out loud; access was never relaxed to get one
 
 
 def test_limited_walking_excludes_only_places_with_no_access(kb):
@@ -256,3 +256,66 @@ def test_every_planned_stop_respects_the_hard_filters_for_random_requests(kb, tt
             # setting/wanted_types may be relaxed (with a note); nothing else may
             check = s.model_copy(update={"setting_preference": None, "wanted_types": []})
             assert _eligible(check, kb[pid], None, set(), set()), f"{pid} violates a hard filter for {s.model_dump(exclude_defaults=True)}"
+
+
+
+# ---- wanted types in a plan mean "at least one of each", not a filter ----
+
+WED = date(2026, 9, 23)  # dry all day in the fixture
+
+
+def wed(**kw):
+    return state(day=WED, start=time(10), end=time(19), **kw)
+
+
+def test_important_sites_and_a_place_to_eat_gives_one_of_each_including_a_headline_monument(kb, tt, index, weather):
+    """Live: wanted types [monument, museum, food] produced 7 stops without the Acropolis."""
+    built = build_plan(wed(wanted_types=["monument", "museum", "food"]), kb, index, tt, weather, NOW)
+    types = [kb[i].type for i in built.state.plan_stops]
+    assert {"monument", "museum", "food"} <= set(types)
+    assert any(kb[i].type == "monument" and kb[i].importance == 3 for i in built.state.plan_stops)  # a headline site, not only museums
+    assert len(built.state.plan_stops) >= 5
+
+
+def test_the_other_stops_are_not_restricted_to_the_wanted_types(kb, tt, index, weather):
+    built = build_plan(wed(wanted_types=["food"]), kb, index, tt, weather, NOW)
+    types = {kb[i].type for i in built.state.plan_stops}
+    assert "food" in types and len(types) >= 3  # one food place, and the rest is the usual plan
+
+
+def test_type_words_never_enter_the_retrieval_query_of_a_plan(kb, tt):
+    queries = []
+
+    def spy(terms, k, where):
+        queries.append(terms)
+        return []
+    propose(state(minutes=300, wanted_types=["monument", "food"]), kb, spy, tt, 300)
+    assert queries == []  # no interests, so no interest query: the type words are structural
+    propose(state(minutes=300, wanted_types=["monument"], interests=["history"]), kb, spy, tt, 300)
+    assert queries and all("monument" not in q and "history" in q for q in queries)
+
+
+def test_a_type_that_cannot_be_fitted_is_reported_not_dropped_silently(kb, tt, index, weather):
+    built = build_plan(state(day=WED, start=time(10), end=time(15), wanted_types=["beach"]), kb, index, tt, weather, NOW)
+    assert "akti_vouliagmeni" not in built.state.plan_stops and built.state.plan_stops  # a normal plan, not a beach-only trip
+    assert any("could not find a beach place" in n or "could not fit a beach place" in n for n in built.notes)
+
+
+def test_suggestions_still_filter_by_type(kb, tt, index):
+    from tourist.proposer import suggest
+    ids, _, _ = suggest(SessionState(wanted_types=["viewpoint"]), kb, index, tt, "viewpoint", n=5)
+    assert ids and all(kb[i].type == "viewpoint" for i in ids)
+
+
+def test_asking_for_a_kind_of_place_later_adds_one_to_an_existing_plan(kb, tt, index, weather):
+    s = wed(plan_stops=["ancient_agora", "roman_agora"], wanted_types=["museum"])
+    built = build_plan(s, kb, index, tt, weather, NOW, ensure_types=["museum"])  # the museum was asked for in THIS message
+    assert any(kb[i].type == "museum" for i in built.state.plan_stops)
+    assert {"ancient_agora", "roman_agora"} <= set(built.state.plan_stops)  # the rest is preserved
+    assert any("You asked for a museum place, so I added" in n for n in built.notes)
+
+
+def test_a_wanted_type_from_an_earlier_question_does_not_change_a_later_plan(kb, tt, index, weather):
+    s = wed(plan_stops=["ancient_agora", "roman_agora"], wanted_types=["viewpoint"])  # left over from "where is a free viewpoint?"
+    built = build_plan(s, kb, index, tt, weather, NOW)
+    assert not any(kb[i].type == "viewpoint" for i in built.state.plan_stops)

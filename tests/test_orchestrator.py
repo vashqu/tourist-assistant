@@ -292,3 +292,25 @@ def test_safety_verdict_says_whether_the_storm_is_forecast_or_only_mentioned(cha
 def test_restatement_reads_naturally_for_a_part_of_the_day(chat):
     r = chat.say(intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "tomorrow"}, "duration_amount": 3, "duration_unit": "hours", "part_of_day": "morning"}})
     assert "Planning for: Tuesday 22 September for 3 h in the morning." in r.reply
+
+
+def test_live_turn_one_now_includes_a_headline_monument_a_museum_and_a_food_place(kb, index, weather):
+    """The exact shape of the real model's extraction for 'some important sites and a place to eat'."""
+    chat = Harness(kb, index, weather)
+    r = chat.say("make me a plan with some important sites and a place to eat", intents=["plan_itinerary"],
+                 constraints={"wanted_types": {"add": ["monument", "museum", "food"]}, "interests": {"add": ["local food"]},
+                              "time_window": {"day": {"kind": "date", "date": "2026-09-23"}, "start": "10:00", "end": "19:00"}})
+    types = {kb[i].type for i in chat.session.state.plan_stops}
+    assert {"monument", "museum", "food"} <= types and any(kb[i].importance == 3 and kb[i].type == "monument" for i in chat.session.state.plan_stops)
+    assert "Your plan for Wednesday 23 September" in r.reply
+
+
+def test_asking_for_a_kind_of_place_in_a_later_message_adds_it_and_an_earlier_search_does_not(kb, index, weather):
+    chat = Harness(kb, index, weather)
+    chat.say(intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "date", "date": "2026-09-23"}, "start": "10:00", "end": "19:00"}})
+    chat.say("where is a free viewpoint?", intents=["discover"], search_query="free viewpoint", constraints={"wanted_types": {"add": ["viewpoint"]}, "max_price_tier": "free"})
+    before = list(chat.session.state.plan_stops)
+    chat.say("make it end at 18:00", intents=["modify_itinerary"], constraints={"time_window": {"end": "18:00"}})
+    assert not any(kb[i].type == "viewpoint" and i not in before for i in chat.session.state.plan_stops)  # the search did not leak into the plan
+    r = chat.say("I also want to see a beach... or rather a museum", intents=["modify_itinerary"], constraints={"wanted_types": {"add": ["museum"]}})
+    assert any(kb[i].type == "museum" for i in chat.session.state.plan_stops)
