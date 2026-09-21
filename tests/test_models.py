@@ -1,0 +1,68 @@
+import copy
+from datetime import date
+from pathlib import Path
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from tourist.kb import DATA_DIR, load_attractions
+from tourist.models import Attraction
+
+MUSEUM = DATA_DIR / "acropolis_museum.yaml"
+
+
+@pytest.fixture
+def raw() -> dict:
+    return yaml.safe_load(Path(MUSEUM).read_text())
+
+
+def test_real_records_load():
+    kb = load_attractions()
+    assert {"acropolis", "acropolis_museum", "national_garden"} <= set(kb)
+
+
+@pytest.mark.parametrize(
+    "day, expected_close",
+    [
+        (date(2026, 9, 21), "19:00"),  # 16-30 Sept period
+        (date(2026, 9, 15), "19:30"),  # last day of the previous period
+        (date(2026, 12, 1), "17:00"),  # winter period wraps the year end
+        (date(2026, 3, 31), "17:00"),
+        (date(2026, 4, 1), "20:00"),
+    ],
+)
+def test_acropolis_period_lookup(day, expected_close):
+    acropolis = load_attractions()["acropolis"]
+    period = next(p for p in acropolis.hours_periods if p.contains(day))
+    assert period.hours["mon"][0][1] == expected_close
+
+
+@pytest.mark.parametrize(
+    "label, mutate, message",
+    [
+        ("swapped lat/lon", lambda r: r.update(lat=23.72845, lon=37.96846), "coordinates outside"),
+        ("unverified with booking url", lambda r: r.update(verified=False), "booking_url requires verified"),
+        ("verified without source", lambda r: r.update(source_url=None), "need source_url"),
+        ("season gap", lambda r: r["hours_periods"][0].update(to="10-30"), "covered by 0"),
+        ("season overlap", lambda r: r["hours_periods"][0].update(to="11-05"), "covered by 2"),
+        ("closes before opens", lambda r: r["hours_periods"][0]["hours"].update(mon=[["17:00", "09:00"]]), "bad interval"),
+        ("missing weekday", lambda r: r["hours_periods"][1]["hours"].pop("sun"), "missing weekdays"),
+        ("typo in key", lambda r: r.update(mobilty_accessible=True), "Extra inputs"),
+        ("visit minutes unordered", lambda r: r["visit_minutes"].update(min=200), "min <= typical <= max"),
+        ("bad date format", lambda r: r.update(closed_dates=["25-12"]), "MM-DD"),
+    ],
+)
+def test_invalid_records_are_rejected(raw, label, mutate, message):
+    broken = copy.deepcopy(raw)
+    mutate(broken)
+    with pytest.raises(ValidationError, match=message):
+        Attraction.model_validate(broken)
+
+
+def test_unknown_accessibility_is_allowed_and_not_defaulted(raw):
+    raw["mobility_accessible"] = None
+    assert Attraction.model_validate(raw).mobility_accessible is None
+    del raw["mobility_accessible"]  # omitting the field must fail, not default to True
+    with pytest.raises(ValidationError):
+        Attraction.model_validate(raw)

@@ -15,3 +15,7 @@ wheels/
 # Office lock files / OS junk
 ~$*
 .DS_Store
+
+# Regenerable vector index
+data/chroma/
+.pytest_cache/

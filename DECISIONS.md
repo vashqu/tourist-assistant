@@ -116,3 +116,13 @@ Raw material for the Technical Design Note (assignment section 11).
 - **Why this one:** typed records used across the engine; declarative field checks; `extra="forbid"` turns YAML typos into errors; cross-field rules in one place. Rules enforced at load time: booking_url requires verified; verified requires source_url + last_verified; coordinates inside the Athens box (catches swapped lat/lon); hours_periods cover every day of a leap year exactly once (no gaps/overlaps, year-wrap handled); intervals valid and open < close; all 7 weekdays present; visit_minutes ordered; id matches file name and is unique.
 - **What we gave up:** one more dependency and some Pydantic machinery to explain; validators check structure and consistency, not truth (a wrong-but-well-formed opening hour still passes; that is what `verified` and provenance comments are for).
 - **Verified by:** loading the 3 real records, and 7 deliberately broken variants (swapped coords, unverified+link, season gap, season overlap, close<open, key typo, missing weekday) all rejected. TODO: turn these into pytest tests.
+
+## D11. Retrieval text = name + area + tags + summary (`tourist/retrieval.py`)
+
+- **Options considered:** embed summary only; embed name + area + tags + summary.
+- **Why this one:** visitors search in casual terms ("somewhere shady", "for kids", "Plaka"), not in encyclopedia phrasing; tags and area were written to carry those words. Cost: 42–59 tokens per record, well under the 128-token limit.
+- **What we gave up:** tags can over-weight keywords in the vector. Not yet measured: with only 3 records k=3 returns everything, so a summary-only vs enriched comparison is meaningless until the KB has ~25 records. TODO: compare both variants on the eval queries.
+- **Index is rebuilt from scratch from the YAML** (`build_index`), so it can never drift from the records; `data/chroma/` is git-ignored.
+- **Smoke results (3 records):** "ancient history" → museum/Acropolis; "shady rest with kids" → National Garden; "Parthenon sculptures" → museum; a Greek query ("Ποιο μουσείο έχει γλυπτά;") correctly ranked the museum first (multilingual model pays off).
+- **Observed failure:** "what to do on a rainy day" ranked the outdoor National Garden first. Embeddings capture topical similarity, not the inference "rain ⇒ indoor". This is why weather-driven choices are made by code using the `setting` field and live weather (metadata filter `where={"setting": "indoor"}` already works), not by asking the vector store. Direct support for D4.
+- **No confidence threshold yet:** cosine distances for weak matches were still 0.8–1.0. A "no relevant result → say I don't know" cutoff must be calibrated on the full KB and the unsupported-question eval cases, not guessed now.
