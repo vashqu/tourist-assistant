@@ -131,17 +131,17 @@ class _Turn:
         return Block("weather", "\n".join([text, *advice]), used_weather=True)
 
     def safety_block(self) -> Block:
-        flags = set(self.ex.conditions_mentioned)
+        said = set(self.ex.conditions_mentioned)  # what the user told us
         result = self.forecast()
-        lines = []
-        if isinstance(result, str):
-            lines.append(result)
-        else:
-            lines.append(result[0])
-            flags |= result[1]
+        forecast_flags = set() if isinstance(result, str) else result[1]
+        flags = said | forecast_flags
+        lines = [result if isinstance(result, str) else result[0]]
         self.flags |= flags
         if "storm" in flags:
-            verdict = "NOT ADVISED: a storm makes outdoor activity dangerous."
+            source = "a storm is forecast" if "storm" in forecast_flags else "you mention a storm"
+            verdict = f"NOT ADVISED: {source}, and outdoor activity in a storm is dangerous."
+            if "storm" not in forecast_flags and not isinstance(result, str):
+                lines.append("The forecast I have does not show a storm for that time, so please check the latest local weather warnings.")
         elif flags & {"heat", "rain", "wind", "cold"}:
             verdict = "CAUTION: " + ", ".join(sorted(flags & {"heat", "rain", "wind", "cold"})) + " conditions call for care."
         elif isinstance(result, str):

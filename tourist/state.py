@@ -124,7 +124,7 @@ def _window_text(w: Window) -> str:
         h, m = divmod(w.duration_minutes, 60)
         parts.append("for " + (f"{h} h" if h else "") + (f" {m} min" if m else ""))
     if w.part_of_day:
-        parts.append(w.part_of_day)
+        parts.append(f"in the {w.part_of_day}")
     return " ".join(parts).strip()
 
 

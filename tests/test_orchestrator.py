@@ -285,3 +285,17 @@ def test_a_stated_time_that_has_passed_is_not_swapped_for_another(kb, index, wea
     r = evening.say("Will it rain tomorrow afternoon?", intents=["weather"], conditions_mentioned=["rain"],
                     constraints={"time_window": {"day": {"kind": "tomorrow"}, "part_of_day": "afternoon"}})
     assert "rain expected 15:00-18:00" in r.reply  # asking about a future day is unaffected
+
+
+def test_safety_verdict_says_whether_the_storm_is_forecast_or_only_mentioned(chat):
+    said = chat.say("Can I hike Lycabettus tonight during the storm?", intents=["safety"], conditions_mentioned=["storm"],
+                    place_mentions=[{"role": "ask_about", "text": "Lycabettus"}], constraints={"time_window": {"part_of_day": "evening"}})
+    assert "NOT ADVISED: you mention a storm" in said.reply and "does not show a storm for that time" in said.reply  # Monday evening is dry
+    forecast = chat.say("Is it safe to go out tomorrow evening?", intents=["safety"],
+                        constraints={"time_window": {"day": {"kind": "tomorrow"}, "part_of_day": "evening"}})
+    assert "NOT ADVISED: a storm is forecast" in forecast.reply and "does not show a storm" not in forecast.reply
+
+
+def test_restatement_reads_naturally_for_a_part_of_the_day(chat):
+    r = chat.say(intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "tomorrow"}, "duration_amount": 3, "duration_unit": "hours", "part_of_day": "morning"}})
+    assert "Planning for: Tuesday 22 September for 3 h in the morning." in r.reply
