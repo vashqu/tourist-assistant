@@ -45,7 +45,7 @@ def test_a_requested_stop_that_cannot_fit_is_reported_with_numbers_and_the_trade
     beach = next(d for d in it.dropped if d.id == "akti_vouliagmeni")
     assert beach.user_requested is True and re.search(r"needs about 90 min there plus \d+ min of walking from", beach.reason)
     assert "Keeping it would mean leaving out Temple of Olympian Zeus (Olympieion), Acropolis Museum, Roman Agora of Athens" in beach.reason
-    assert "say it is a must-have" in beach.reason
+    assert "must-have" not in beach.reason  # the lever is offered by the plan turn, not baked into the planner's reason
     assert {a.id for a in it.activities} == {"olympieion", "acropolis_museum", "roman_agora"}  # the plan is kept, not sacrificed
 
 
@@ -160,6 +160,7 @@ def test_log_turn_18_reports_the_requested_beach_as_left_out_with_a_reason(chat)
     entry = chat.facts[-1]["FACTS"]["requested"][0]
     assert entry["asked_as"] == "Akti Vouliagmeni" and entry["status"] == "left_out" and "min of walking" in entry["reason"]
     assert "Added to the plan: Akti" not in r.reply  # the restatement no longer claims a stop the plan then dropped
+    assert "To keep Akti Vouliagmeni (Vouliagmeni Municipal Beach) anyway, tell me it is a must-have" in r.reply
     assert chat.session.state.requested_stops == ["akti_vouliagmeni"]  # still an anchor: a longer window will include it
 
 

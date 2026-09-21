@@ -334,8 +334,8 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
             reasons[sid] = _capacity_reason(sid, placed, ctx)
             if sid in req.requested:  # a place the user named is never dropped quietly: say what keeping it would cost
                 alternative = attempt(frozenset({sid}))
-                reasons[sid] += (f". Keeping it would mean leaving out {', '.join(kb[o].name for o in sorted(alternative[0], key=lambda d: rank[d]))} "
-                                 "(say it is a must-have to keep it)" if alternative else ". It cannot fit in this window even if every other stop were left out")
+                reasons[sid] += (f". Keeping it would mean leaving out {', '.join(kb[o].name for o in sorted(alternative[0], key=lambda d: rank[d]))}"
+                                 if alternative else ". It cannot fit in this window even if every other stop were left out")
         for sid in sorted(dropset, key=lambda d: -rank[d]):  # lowest priority first
             drop(sid, reasons[sid])
         if compressed:

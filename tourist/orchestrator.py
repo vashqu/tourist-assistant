@@ -165,6 +165,9 @@ class _Turn:
                 self.work.previous_plan = before
         it = built.itinerary
         notes = list(dict.fromkeys([*built.notes, *(it.notes if it else [])]))
+        if it is not None:  # the lever for a named place that lost out (a feasibility question has no plan to keep, so it is not in the reason)
+            notes += [f"To keep {d.name} anyway, tell me it is a must-have and I will leave out other stops instead."
+                      for d in it.dropped if d.user_requested and "Keeping it would mean" in d.reason]
         if it is None or not it.activities:
             return Block("plan", "\n".join(notes) or "I could not put a plan together with those preferences.")
         text = render_plan(it) + ("\nNotes:\n" + "\n".join(f"  - {n}" for n in notes) if notes else "")
@@ -184,9 +187,11 @@ class _Turn:
         if strict.feasible and not strict.dropped:
             return Block("feasibility", "Yes, that fits:\n" + render_plan(strict), None, ids, used_weather, used_routing)
         best = plan(request.model_copy(update={"must_have": []}), d.kb, d.travel, self.weather, d.thresholds)
-        text = "No, not all of those fit in that time.\n" + "\n".join(strict.notes)
+        text = "No, not all of those fit in that time."
         if best.activities:
-            text += "\nWhat does fit:\n" + render_plan(best)
+            text += "\nWhat does fit:\n" + render_plan(best)  # includes what was left out, each with its own reason
+        else:
+            text += "\n" + "\n".join(f"{d.name}: {d.reason}" for d in best.dropped)
         return Block("feasibility", text, None, ids, used_weather, used_routing)
 
     def cost_block(self) -> Block:
@@ -260,7 +265,7 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
     checking_only = "check_feasibility" in intents and not intents & {"plan_itinerary", "modify_itinerary"}
     work = session.state.model_copy(deep=True)
     if checking_only:  # "can I visit X and Y before 17:00?" is a question: it must not rewrite the plan
-        work.plan_stops, work.must_have, work.open_slots = [], [], []
+        work.plan_stops, work.must_have, work.open_slots, work.requested_stops = [], [], [], []
     update = apply_extraction(work, ex, deps.kb, deps.now().date())
     qwindow = work.window.model_copy(deep=True)
     if not intents & {"plan_itinerary", "modify_itinerary"} and not checking_only:
