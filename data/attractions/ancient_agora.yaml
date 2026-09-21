@@ -1,0 +1,42 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [S] search-result snippet of an
+# official page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
+id: ancient_agora
+name: Ancient Agora of Athens
+type: monument
+area: Monastiraki / Thiseio
+lat: 37.97453            # [G] heigit pelias, 2026-09-21
+lon: 23.72329            # [G]
+setting: outdoor
+hours_type: fixed
+hours_periods:           # [F] https://www.hh.gr/en/destinations/ancient-agora-athens/ (Timetable); daily, same hours every weekday
+  - {from: "04-01", to: "08-31", hours: {daily: [["08:00", "19:30"]]}}
+  - {from: "09-01", to: "09-15", hours: {daily: [["08:00", "19:00"]]}}
+  - {from: "09-16", to: "09-30", hours: {daily: [["08:00", "18:30"]]}}
+  - {from: "10-01", to: "10-15", hours: {daily: [["08:00", "18:00"]]}}
+  - {from: "10-16", to: "10-31", hours: {daily: [["08:00", "17:30"]]}}
+  - {from: "11-01", to: "03-31", hours: {daily: [["08:00", "17:00"]]}}
+last_entry_minutes: 30   # official page says 20 min before closing; 30 used for consistency with the Acropolis record (conservative)
+closed_dates: ["01-01", "03-25", "05-01", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F] page says "Easter Sunday" (assumed Orthodox)
+hours_note: "Seasonal hours; the Ancient Agora closes earlier than the Acropolis from September (17:30 in late October)."
+visit_minutes: {min: 45, typical: 90, max: 150}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: true     # [E] open-air site with little shade
+mobility_accessible: null   # unknown: official page lists amenities but no route or wheelchair details
+accessibility_note: "Amenities listed on the official page include an elevator and 'Accessibility', but no route or wheelchair details are given; uneven ancient paving is likely (not verified)."
+price_tier: medium         # [F] see D5 tier definitions
+cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
+requires_booking: true   # [S] ticket pages report timed entry; not stated on the timetable page
+booking_url: "https://tickets.hh.gr/en/venues/ancient-agora-of-athens-tickets"   # [S] URL from search results; fetch not attempted
+tags: [ancient, history, ruins, temple, democracy, outdoor]
+summary: "Ruins of ancient Athens' marketplace and civic centre, home to the best-preserved ancient temple, the Temple of Hephaestus."   # embedded
+description: >-
+  The Ancient Agora was the civic heart of ancient Athens: an open-air public square below the Acropolis
+  used for trade, religion, theatre and government. Democratic institutions such as the Bouleuterion and
+  the Tholos stood here, alongside the Temple of Hephaestus, the best-preserved 5th-century BC temple.
+  It is an open-air site, so it is more comfortable in the morning or late afternoon on hot days.
+  # [E] written by the author from the official page description; not copied.
+source_id: ancient_agora_official_01
+source_url: https://www.hh.gr/en/destinations/ancient-agora-athens/
+verified: true   # hours, closures and price from the official page; booking details from search snippets only
+last_verified: "2026-09-21"

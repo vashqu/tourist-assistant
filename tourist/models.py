@@ -35,6 +35,14 @@ class HoursPeriod(BaseModel):
         _mmdd(v)
         return v
 
+    @field_validator("hours", mode="before")
+    @classmethod
+    def _expand_daily(cls, hours):
+        """Shorthand: {"daily": [[open, close]]} means the same intervals on all seven weekdays."""
+        if isinstance(hours, dict) and set(hours) == {"daily"}:
+            return {day: hours["daily"] for day in WEEKDAYS}
+        return hours
+
     @field_validator("hours")
     @classmethod
     def _valid_hours(cls, hours: dict) -> dict:

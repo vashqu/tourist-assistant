@@ -126,3 +126,14 @@ Raw material for the Technical Design Note (assignment section 11).
 - **Smoke results (3 records):** "ancient history" → museum/Acropolis; "shady rest with kids" → National Garden; "Parthenon sculptures" → museum; a Greek query ("Ποιο μουσείο έχει γλυπτά;") correctly ranked the museum first (multilingual model pays off).
 - **Observed failure:** "what to do on a rainy day" ranked the outdoor National Garden first. Embeddings capture topical similarity, not the inference "rain ⇒ indoor". This is why weather-driven choices are made by code using the `setting` field and live weather (metadata filter `where={"setting": "indoor"}` already works), not by asking the vector store. Direct support for D4.
 - **No confidence threshold yet:** cosine distances for weak matches were still 0.8–1.0. A "no relevant result → say I don't know" cutoff must be calibrated on the full KB and the unsupported-question eval cases, not guessed now.
+
+## D12. KB batch 1 (ancient sites) — findings (2026-09-21)
+
+- Added: ancient_agora, olympieion, roman_agora, hadrians_library (official hh.gr pages fetched). Hours differ per site (Agora 19:30 summer/17:00 winter; Olympieion, Roman Agora, Hadrian's Library close at 15:00 in winter, not 17:00 like the Acropolis) — do not infer one site's hours from another.
+- Schema convenience: `hours: {daily: [[open, close]]}` expands to all seven weekdays (validator + test), avoiding 42 hand-typed lines per record.
+- `last_entry_minutes`: hh.gr pages say 20 min before closing; we store 30 everywhere (see D5 addendum 3). Cleaner design to consider: store the official value and apply a global arrival buffer in the engine.
+- Accessibility: hh.gr lists amenities ("WC", "Accessibility", "Elevator") without route details → `mobility_accessible: null` with note, not `true`.
+- Booking: timed entry appears only in search snippets of tickets.hh.gr pages ([S]); Olympieion booking URL left null (not found). Needs human confirmation.
+- Coordinates: geocoder used; my recalled values were 70–130 m off for three sites (confirms not trusting recall). Kerameikos geocoded 550–650 m from recall — unresolved.
+- **Kerameikos not added:** official page says "Summer hours: the site is temporarily closed". Schema has no way to express a temporary closure. Decision pending (add `status` field vs omit).
+- Retrieval observations with 7 records: (1) "where did Athenian democracy happen" ranked Olympieion (0.497) marginally above Ancient Agora (0.503) — wrong, distances nearly tied; (2) Greek "Πού είναι η αρχαία αγορά;" ranked Roman Agora first, Ancient Agora second; (3) "cheap things to see" scored 0.87–0.90 for everything — price is not captured by embeddings, it must be a metadata filter on `price_tier` driven by the extraction step; (4) "rainy day" still ranks the outdoor garden first (see D11). Kept as eval cases; candidates for fixes: hybrid keyword+vector scoring, reranking, larger k with code-side filtering.

@@ -1,0 +1,42 @@
+# Provenance key: [F] fetched from source_url on last_verified; [G] geocoder; [S] search-result snippet of an
+# official page (not fetched directly); [E] editorial estimate by the author; [R] recalled, unverified.
+id: olympieion
+name: Temple of Olympian Zeus (Olympieion)
+type: monument
+area: Makrygianni
+lat: 37.96920            # [G] heigit pelias, 2026-09-21
+lon: 23.73360            # [G]
+setting: outdoor
+hours_type: fixed
+hours_periods:           # [F] https://www.hh.gr/en/destinations/olympieion/ (Timetable); daily, same hours every weekday
+  - {from: "04-01", to: "08-31", hours: {daily: [["08:00", "20:00"]]}}
+  - {from: "09-01", to: "09-15", hours: {daily: [["08:00", "19:30"]]}}
+  - {from: "09-16", to: "09-30", hours: {daily: [["08:00", "19:00"]]}}
+  - {from: "10-01", to: "10-15", hours: {daily: [["08:00", "18:30"]]}}
+  - {from: "10-16", to: "10-31", hours: {daily: [["08:00", "18:00"]]}}
+  - {from: "11-01", to: "03-31", hours: {daily: [["08:00", "15:00"]]}}
+last_entry_minutes: 30   # official page says 20 min before closing; 30 used for consistency with the Acropolis record (conservative)
+closed_dates: ["01-01", "03-25", "05-01", "12-25", "12-26"]   # [F]
+closed_movable: ["orthodox_easter_sunday"]   # [F] page says "Easter Sunday" (assumed Orthodox)
+hours_note: "Seasonal hours; in winter (1 Nov to 31 Mar) it closes at 15:00, much earlier than the Acropolis."
+visit_minutes: {min: 20, typical: 30, max: 45}   # [E]
+child_friendly: true     # [E]
+heat_sensitive: true     # [E] open-air site with little shade
+mobility_accessible: null   # unknown: official page lists amenities but no route or wheelchair details
+accessibility_note: "Amenities listed on the official page: shop, WC, 'Accessibility'. No route or wheelchair details given."
+price_tier: medium         # [F] see D5 tier definitions
+cost_note: "Full 20 EUR, reduced 10 EUR (as of last_verified). Free admission on select dates, including the last weekend of September and 28 Oct; check the official site."
+requires_booking: true   # [S] ticket pages report timed entry; not stated on the timetable page
+booking_url: null            # official ticket page URL not found; leave null until confirmed
+tags: [ancient, history, temple, columns, outdoor, quick-stop]
+summary: "Colossal ruined temple of Zeus with a few remaining giant Corinthian columns, near the centre of Athens."   # embedded
+description: >-
+  The Olympieion is one of the oldest sanctuaries in Athens, set between the Acropolis and the Ilissos
+  river. The temple was begun around 515 BC and completed by Emperor Hadrian in 131-132 AD. It originally
+  had 104 Corinthian columns of Pentelic marble; only 15 still stand. It is a compact site that can be
+  seen in a short visit.
+  # [E] written by the author from the official page description; not copied.
+source_id: olympieion_official_01
+source_url: https://www.hh.gr/en/destinations/olympieion/
+verified: true   # hours, closures and price from the official page; booking details from search snippets only
+last_verified: "2026-09-21"

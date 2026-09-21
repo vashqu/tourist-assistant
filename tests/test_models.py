@@ -66,3 +66,10 @@ def test_unknown_accessibility_is_allowed_and_not_defaulted(raw):
     del raw["mobility_accessible"]  # omitting the field must fail, not default to True
     with pytest.raises(ValidationError):
         Attraction.model_validate(raw)
+
+
+def test_daily_shorthand_expands_to_all_weekdays(raw):
+    raw["hours_periods"][0]["hours"] = {"daily": [["08:00", "20:00"]]}
+    period = Attraction.model_validate(raw).hours_periods[0]
+    assert set(period.hours) == {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+    assert period.hours["sun"] == [("08:00", "20:00")]
