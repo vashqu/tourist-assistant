@@ -19,3 +19,6 @@ wheels/
 # Regenerable vector index
 data/chroma/
 .pytest_cache/
+
+# Local session logs (contain typed messages)
+turns*.jsonl
