@@ -1,0 +1,8 @@
+# Weather thresholds. These are judgment calls, kept in one visible file so they can be defended and tuned
+# (DECISIONS D16). Conditions are computed per forecast hour by code, never by the LLM.
+hot_apparent_c: 35          # "feels like" temperature at or above this => heat
+cold_apparent_c: 5          # at or below this => cold
+rain_probability_pct: 40    # rain needs BOTH this probability ...
+rain_min_mm: 0.2            # ... and at least this much forecast precipitation in the hour
+strong_wind_kmh: 40         # wind speed at or above this => wind
+max_snapshot_age_minutes: 60   # older snapshots must be refetched, never reused silently
