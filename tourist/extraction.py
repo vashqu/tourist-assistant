@@ -8,8 +8,8 @@ Design rules (DECISIONS.md D19), all following from "the LLM understands, code d
     current plan and the knowledge base.
   * Every value from a closed vocabulary (place types, price tiers, settings, conditions) is an enum shared with
     the knowledge base, so a filter built from it cannot silently match nothing.
-  * `data_sources` is the model's REQUEST. Code computes the sources each intent REQUIRES and dispatches the union,
-    so forgetting the weather can never turn "will it rain?" into an answer from memory (resolve_sources).
+  * `data_sources` is model telemetry, not authority. Code computes and dispatches the sources each intent REQUIRES;
+    requested/missing/extra sources are retained so tool-selection quality remains measurable (resolve_sources).
   * Unknown keys are rejected (extra="forbid") so a misspelled field fails loudly instead of losing a constraint.
 """
 import re
@@ -109,7 +109,6 @@ class Replacement(_Strict):
     """What the user wants INSTEAD of a stop; applies to that one edit, not to the whole session."""
     setting: Literal["indoor", "outdoor"] | None = None
     types: list[PlaceType] = []
-    interests: list[str] = []
 
 
 class PlaceMention(_Strict):
@@ -166,7 +165,6 @@ class Extraction(_Strict):
     data_sources: list[DataSource] = []
     start_over: bool = Field(default=False, description="true only if the user asks to discard the current plan")
     refers_to_previous_place: bool = Field(default=False, description="true if 'it', 'there', 'that place' points at the last place discussed")
-    ambiguities: list[str] = Field(default=[], max_length=3, description="short notes on anything unclear")
 
 
 # ----- dispatch: code guarantees the minimum, the LLM may add -----
@@ -191,7 +189,7 @@ REQUIRED_SOURCES: dict[str, set[str]] = {
 class ResolvedSources(BaseModel):
     required: list[str]  # what the intents force, decided by code
     requested: list[str]  # what the LLM asked for
-    final: list[str]  # what will be dispatched: required plus anything extra the LLM asked for
+    final: list[str]  # what will be dispatched: exactly the code-derived requirements
     missing_from_llm: list[str]  # required but not requested: a tool-selection error of the model, logged for eval
     extra_from_llm: list[str]  # requested but not required
 
@@ -204,7 +202,7 @@ def resolve_sources(ex: Extraction) -> ResolvedSources:
     if ex.conditions_mentioned:
         required |= {"weather", "safety_notes"}
     requested = set(ex.data_sources)
-    return ResolvedSources(required=sorted(required), requested=sorted(requested), final=sorted(required | requested),
+    return ResolvedSources(required=sorted(required), requested=sorted(requested), final=sorted(required),
                            missing_from_llm=sorted(required - requested), extra_from_llm=sorted(requested - required))
 
 

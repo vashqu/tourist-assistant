@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tourist import retrieval, travel
+from tourist import retrieval
 from tourist.extraction import Extraction, ExtractionFailed
 from tourist.kb import load_attractions, load_notes
 from tourist.orchestrator import CHITCHAT, NO_FORECAST, REPHRASE, UNSUPPORTED, Deps, Session, handle_turn
@@ -153,6 +153,59 @@ def test_weather_question_is_answered_from_the_forecast_and_does_not_touch_the_p
     assert chat.session.state.window.model_dump() == before  # the question's time scope did not become the plan's
 
 
+def test_weather_modify_part_of_day_scopes_the_question_without_replacing_the_plan_window(kb, index, weather):
+    chat = Harness(kb, index, weather, now=datetime(2026, 9, 22, 9, 0))
+    chat.say("I have ten hours today.", intents=["plan_itinerary"],
+             constraints={"time_window": {"day": {"kind": "today"}, "start": "09:00", "duration_amount": 10,
+                                          "duration_unit": "hours"}})
+    before_window = chat.session.state.window.model_copy(deep=True)
+    before_plan = list(chat.session.state.plan_stops)
+
+    result = chat.say("Will it rain this afternoon? Change my plan if needed.", intents=["weather", "modify_itinerary"],
+                      constraints={"time_window": {"part_of_day": "afternoon"}}, conditions_mentioned=["rain"],
+                      data_sources=["weather", "planner"])
+
+    assert result.blocks == ["weather", "plan"]
+    assert "Forecast for Tuesday 22 September, 14:00-18:00" in result.reply
+    assert "rain expected 15:00-18:00" in result.reply
+    assert chat.session.state.window == before_window and chat.session.state.window.part_of_day is None
+    assert chat.session.state.plan_stops == before_plan
+    assert chat.session.state.itinerary.window_start.hour == 9 and chat.session.state.itinerary.window_end.hour == 19
+
+
+def test_weather_modify_with_an_explicit_plan_time_still_updates_the_plan_window(kb, index, weather):
+    chat = Harness(kb, index, weather, now=datetime(2026, 9, 22, 9, 0))
+    chat.say("I have ten hours today.", intents=["plan_itinerary"],
+             constraints={"time_window": {"day": {"kind": "today"}, "start": "09:00", "duration_amount": 10,
+                                          "duration_unit": "hours"}})
+
+    result = chat.say("Will it rain this afternoon, and make my plan end at 17:00?", intents=["weather", "modify_itinerary"],
+                      constraints={"time_window": {"part_of_day": "afternoon", "end": "17:00"}}, conditions_mentioned=["rain"])
+
+    assert result.blocks == ["weather", "plan"]
+    assert "Forecast for Tuesday 22 September, 14:00-17:00" in result.reply
+    assert chat.session.state.window.end.isoformat(timespec="minutes") == "17:00"
+    assert chat.session.state.window.duration_minutes is None and chat.session.state.window.part_of_day is None
+    assert chat.session.state.itinerary.window_end.hour == 17
+
+
+def test_weather_modify_with_an_explicit_day_moves_the_plan_but_keeps_its_hours(kb, index, weather):
+    chat = Harness(kb, index, weather, now=datetime(2026, 9, 22, 9, 0))
+    chat.say("I have ten hours today.", intents=["plan_itinerary"],
+             constraints={"time_window": {"day": {"kind": "today"}, "start": "09:00", "duration_amount": 10,
+                                          "duration_unit": "hours"}})
+
+    result = chat.say("Will it rain tomorrow afternoon? Change my plan if needed.", intents=["weather", "modify_itinerary"],
+                      constraints={"time_window": {"day": {"kind": "tomorrow"}, "part_of_day": "afternoon"}},
+                      conditions_mentioned=["rain"])
+
+    assert "Forecast for Wednesday 23 September, 14:00-18:00" in result.reply
+    assert chat.session.state.window.day.isoformat() == "2026-09-23"
+    assert chat.session.state.window.start.isoformat(timespec="minutes") == "09:00"
+    assert chat.session.state.window.duration_minutes == 600 and chat.session.state.window.part_of_day is None
+    assert chat.session.state.itinerary.window_start.hour == 9 and chat.session.state.itinerary.window_end.hour == 19
+
+
 def test_a_safety_question_about_tonight_does_not_replan(chat):
     chat.say(intents=["plan_itinerary"], constraints=TOMORROW_5H)
     before = chat.session.state.model_dump()
@@ -166,6 +219,15 @@ def test_a_safety_question_about_tonight_does_not_replan(chat):
 def test_heat_advice_comes_from_the_verified_note(chat):
     r = chat.say("It is very hot today.", intents=["safety"], conditions_mentioned=["heat"])
     assert "CAUTION" in r.reply and "middle of the day" in r.reply and "who.int" in r.reply  # the note's text and its sources
+
+
+def test_mentioned_heat_is_rendered_and_attributed_for_weather_and_plan_turns(chat):
+    weather_reply = chat.say("What is the weather? I am worried about heat.", intents=["weather"], conditions_mentioned=["heat"])
+    assert weather_reply.blocks == ["weather"] and "middle of the day" in weather_reply.reply and "who.int" in weather_reply.reply
+
+    plan_reply = chat.say("Make a five-hour plan tomorrow despite the heat.", intents=["plan_itinerary"],
+                          constraints=TOMORROW_5H, conditions_mentioned=["heat"])
+    assert plan_reply.blocks == ["plan", "safety"] and "middle of the day" in plan_reply.reply and "who.int" in plan_reply.reply
 
 
 def test_without_a_forecast_nothing_is_claimed(kb, index):
@@ -199,15 +261,40 @@ def test_invalid_citations_are_stripped_and_reported(chat):
     assert "Sources: Acropolis of Athens (https://www.hh.gr/en/destinations/acropolis-of-athens/)" in r.reply  # by code, not by the model
 
 
-def test_suggestions_then_add_the_second_one(chat, kb):
+def test_free_suggestions_only_include_a_verified_price_then_add_it(chat, kb):
     r = chat.say("Where is a free viewpoint of the Acropolis?", intents=["discover"], search_query="free viewpoint of the Acropolis",
                  constraints={"wanted_types": {"add": ["viewpoint"]}, "max_price_tier": "free"})
-    assert "Philopappos" in r.reply and "Lycabettus" in r.reply and "Acropolis of Athens:" not in r.reply
+    assert "Philopappos" in r.reply and "Lycabettus" not in r.reply and "Acropolis of Athens:" not in r.reply
     listed = list(chat.session.state.last_listed)
-    assert len(listed) == 2
-    chat.say("Add the second one.", intents=["modify_itinerary"], place_mentions=[{"role": "include", "ordinal": 2}],
+    assert listed == ["philopappos_hill"]
+    chat.say("Add the first one.", intents=["modify_itinerary"], place_mentions=[{"role": "include", "ordinal": 1}],
              constraints={"time_window": {"day": {"kind": "tomorrow"}, "duration_amount": 3, "duration_unit": "hours"}})
-    assert listed[1] in plan_ids(chat)
+    assert listed[0] in plan_ids(chat)
+
+
+def test_a_named_unverified_price_cannot_bypass_a_hard_free_budget(chat, kb):
+    r = chat.say("Make a free plan with Lycabettus tomorrow.", intents=["plan_itinerary"],
+                 constraints={**TOMORROW_5H, "max_price_tier": "free"},
+                 place_mentions=[{"role": "include", "text": "Lycabettus"}])
+    assert "lycabettus_hill" not in chat.session.state.plan_stops
+    assert all(kb[pid].price_verified and kb[pid].price_tier == "free" for pid in chat.session.state.plan_stops)
+    assert "Could not add: Lycabettus Hill" in r.reply and "ticket price is unverified" in r.reply
+
+
+def test_an_event_only_request_clears_an_old_itinerary_and_is_not_left_as_the_current_plan(chat):
+    chat.say("Plan Philopappos tomorrow morning.", intents=["plan_itinerary"],
+             constraints={"time_window": {"day": {"kind": "tomorrow"}, "part_of_day": "morning"}},
+             place_mentions=[{"role": "include", "text": "Philopappos"}])
+    assert chat.session.state.itinerary is not None
+
+    r = chat.say("Replace Philopappos with the Changing of the Guard.", intents=["modify_itinerary"],
+                 place_mentions=[{"role": "exclude", "text": "Philopappos"},
+                                 {"role": "include", "text": "Changing of the Guard"}])
+    assert not chat.session.state.plan_stops and chat.session.state.requested_stops == ["changing_of_the_guard"]
+    assert chat.session.state.itinerary is None and not chat.session.state.last_listed
+    assert "fixed event times" in r.reply and "Your plan for" not in r.reply
+    status = chat.say("What is in my plan?", intents=["query_status"])
+    assert "You do not have a plan yet" in status.reply and "Current plan:" not in status.reply
 
 
 def test_feasibility_yes_and_no_never_rewrite_the_plan(chat):
@@ -250,7 +337,6 @@ def test_forgetting_the_weather_source_is_logged_but_weather_is_still_used(chat)
 
 
 def test_routing_attribution_only_when_real_routing_was_used(kb, index, weather, tmp_path, monkeypatch):
-    monkeypatch.setattr(travel, "load_dotenv", lambda *a, **k: None)
     monkeypatch.delenv("HEIGIT_API_KEY", raising=False)
     estimated = get_travel_times(kb, None, tmp_path / "x.json")
     real = Harness(kb, index, weather).say(intents=["plan_itinerary"], constraints=TOMORROW_5H)
@@ -308,7 +394,8 @@ def test_live_turn_one_now_includes_a_headline_monument_a_museum_and_a_food_plac
 def test_asking_for_a_kind_of_place_in_a_later_message_adds_it_and_an_earlier_search_does_not(kb, index, weather):
     chat = Harness(kb, index, weather)
     chat.say(intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "date", "date": "2026-09-23"}, "start": "10:00", "end": "19:00"}})
-    chat.say("where is a free viewpoint?", intents=["discover"], search_query="free viewpoint", constraints={"wanted_types": {"add": ["viewpoint"]}, "max_price_tier": "free"})
+    chat.say("where is a viewpoint?", intents=["discover"], search_query="viewpoint",
+             constraints={"wanted_types": {"add": ["viewpoint"]}})
     before = list(chat.session.state.plan_stops)
     chat.say("make it end at 18:00", intents=["modify_itinerary"], constraints={"time_window": {"end": "18:00"}})
     assert not any(kb[i].type == "viewpoint" and i not in before for i in chat.session.state.plan_stops)  # the search did not leak into the plan

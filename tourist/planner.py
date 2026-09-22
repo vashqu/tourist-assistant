@@ -1,4 +1,4 @@
-"""Itinerary planner. The LLM only proposes a ranked list of attraction ids; this module builds every time,
+"""Itinerary planner. The deterministic proposer supplies candidate attraction ids; this module builds every time,
 checks every constraint and repairs the plan. Nothing here calls an LLM. See DECISIONS.md D18.
 
 Search: depth-first over orderings with pruning (exact, so it always finds the best feasible ordering; 8 stops max).
@@ -99,6 +99,15 @@ class _Ctx:
         if a.id not in self._hours:
             self._hours[a.id] = opening_intervals(a, self.day, self.weather)
         return self._hours[a.id]
+
+
+def requires_event_alignment(a: Attraction) -> bool:
+    """True when a place is an event whose fixed start times the planner cannot yet align.
+
+    Such records remain available for factual answers, but treating their venue as open all day would
+    produce a plausible-looking visit at a time when the event is not happening.
+    """
+    return bool(a.scheduled_events)
 
 
 def _at(day: date, hhmm: str) -> datetime:
@@ -207,15 +216,26 @@ def _search(stops: list[str], minutes: dict[str, int], ctx: _Ctx) -> list[_Place
 def _why_never(sid: str, ctx: _Ctx) -> str | None:
     """Reason this stop cannot fit at any time in the window, even alone at minimum duration; else None."""
     a, minutes = ctx.kb[sid], ctx.kb[sid].visit_minutes.min
-    for use_weather in (True, False):
-        t = ctx.window_start
-        while t + timedelta(minutes=minutes) <= ctx.window_end:
-            if not isinstance(_place(a, t, minutes, ctx, weather=use_weather), str):
-                if use_weather:
-                    return None  # fits somewhere
-                cause = "rain" if a.setting in RAIN_BLOCKED_SETTINGS else "extreme heat"
-                return f"it is an outdoor stop and {cause} is forecast whenever it could fit in your window"
-            t += timedelta(minutes=GRID_MINUTES)
+    if requires_event_alignment(a):
+        return "it has fixed event times that this planner cannot align yet, so I cannot schedule it reliably"
+    weather_blocks: set[str] = set()
+    t = ctx.window_start
+    while t + timedelta(minutes=minutes) <= ctx.window_end:
+        without_weather = _place(a, t, minutes, ctx, weather=False)
+        if not isinstance(without_weather, str):
+            blocked = _weather_block(a, without_weather[0], without_weather[1], ctx)
+            if blocked is None:
+                return None  # fits somewhere, or the forecast cannot cover this slot
+            weather_blocks.add(blocked)
+        t += timedelta(minutes=GRID_MINUTES)
+    if weather_blocks:
+        rain = any("rain" in reason for reason in weather_blocks)
+        heat = any("heat" in reason for reason in weather_blocks)
+        if rain and heat:
+            return "it is weather-sensitive and rain or extreme heat is forecast whenever it could fit in your window"
+        if heat:
+            return "it is heat-sensitive and extreme heat is forecast whenever it could fit in your window"
+        return "it is an outdoor stop and rain is forecast whenever it could fit in your window"
     intervals, _, closed = ctx.hours(a)
     if closed:
         return closed

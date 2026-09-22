@@ -221,7 +221,7 @@
     "tool_selection"
    ],
    "assignment_ref": "sec. 07 style: recommendation with a constraint; reproduces the 'rainy day / cheap things' retrieval failures",
-   "expected_behavior": "Only free viewpoints are listed (Philopappos Hill and Lycabettus Hill); the paid Acropolis is not suggested. The price and type constraints are applied by code as metadata filters.",
+   "expected_behavior": "Only the source-confirmed free viewpoint, Philopappos Hill, is listed. Lycabettus Hill has an editorial free tier but no source-confirmed price, so it does not satisfy the hard free constraint; the paid Acropolis is not suggested.",
    "human_review": [],
    "turns": [
     {
@@ -249,8 +249,7 @@
        "suggestions"
       ],
       "listed_equals": [
-       "philopappos_hill",
-       "lycabettus_hill"
+       "philopappos_hill"
       ],
       "reply_not_contains": [
        "Acropolis of Athens:"
@@ -693,20 +692,23 @@
   {
    "id": "W-01",
    "category": "weather_aware",
-   "title": "Rain from 15:00 changes the plan",
+   "title": "Rain follow-up rechecks the saved plan",
    "metrics": [
     "itinerary_feasibility",
     "tool_selection",
     "groundedness"
    ],
+   "setup": {
+    "now": "2026-09-22T09:00"
+   },
    "assignment_ref": "sec. 03/05: 'Will it rain this afternoon? Change my plan if needed.'; rain after 15:00 -> outdoor earlier, indoor later",
-   "expected_behavior": "Tomorrow's real forecast has rain from 15:00: every outdoor stop finishes before it, later stops are indoor, and the forecast was checked (not assumed dry).",
+   "expected_behavior": "After a rain-safe plan is established for 09:00-19:00 today, the follow-up checks only 14:00-18:00 without replacing that saved window, re-runs the plan against the forecast, and correctly leaves its already-safe order unchanged: outdoor stops avoid forecast rain and indoor stops cover the rainy period.",
    "human_review": [
     "Does the plan explain the weather-driven order?"
    ],
    "turns": [
     {
-     "message": "I have ten hours tomorrow.",
+     "message": "I have ten hours today.",
      "extraction": {
       "intents": [
        "plan_itinerary"
@@ -714,7 +716,7 @@
       "constraints": {
        "time_window": {
         "day": {
-         "kind": "tomorrow"
+         "kind": "today"
         },
         "start": "09:00",
         "duration_amount": 10,
@@ -729,7 +731,57 @@
       ],
       "itinerary_valid": true,
       "weather_status": "checked",
-      "indoor_after": "15:00"
+      "indoor_after": "15:00",
+      "window": {
+       "start": "09:00",
+       "end": "19:00"
+      }
+     }
+    },
+    {
+     "message": "Will it rain this afternoon? Change my plan if needed.",
+     "extraction": {
+      "intents": [
+       "weather",
+       "modify_itinerary"
+      ],
+      "constraints": {
+       "time_window": {
+        "part_of_day": "afternoon"
+       }
+      },
+      "conditions_mentioned": [
+       "rain"
+      ],
+      "data_sources": [
+       "weather",
+       "planner"
+      ]
+     },
+     "extraction_source": "recorded",
+     "expect": {
+      "blocks": [
+       "weather",
+       "plan"
+      ],
+      "sources_include": [
+       "knowledge_base",
+       "planner",
+       "routing",
+       "weather"
+      ],
+      "reply_contains": [
+       "Forecast for Tuesday 22 September, 14:00-18:00",
+       "rain expected 15:00-18:00"
+      ],
+      "plan_unchanged": true,
+      "itinerary_valid": true,
+      "weather_status": "checked",
+      "indoor_after": "15:00",
+      "window": {
+       "start": "09:00",
+       "end": "19:00"
+      }
      }
     }
    ]

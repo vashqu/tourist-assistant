@@ -25,3 +25,7 @@ turns*.jsonl
 
 # Generated human-review sheet
 evals/review_sheet.md
+
+#review files
+live_transcript.txt
+review_report.md

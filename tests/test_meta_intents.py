@@ -1,8 +1,10 @@
+from datetime import date
+
 import pytest
 
 from tourist.backstops import apply_backstops
 from tourist.extraction import Extraction, resolve_sources
-from tourist.render import render_cost_ledger, render_explanation, render_status
+from tourist.render import render_cost_ledger, render_explanation, render_place_facts, render_status, render_suggestions
 from tourist.state import SessionState
 
 from tests.test_orchestrator import TOMORROW_5H, Harness, index, kb, weather  # noqa: F401  (fixtures)
@@ -78,6 +80,25 @@ def test_stated_free_and_unconfirmed_are_kept_apart(kb):
     text = render_cost_ledger(["philopappos_hill", "national_garden", "acropolis_museum"], kb)
     assert "Free (stated by the source): Philopappos Hill" in text and "National Garden (listed as free" in text
     assert "Known total: 20 EUR per adult, PARTIAL: 1" in text
+
+
+def test_a_confirmed_free_only_plan_has_a_known_zero_total(kb):
+    text = render_cost_ledger(["philopappos_hill"], kb)
+    assert "Known total: 0 EUR per adult (all stops have a confirmed price)" in text
+    assert "none of the stops has a confirmed price" not in text
+
+
+def test_suggestions_label_an_unverified_price_instead_of_calling_it_free(kb):
+    text = render_suggestions(["philopappos_hill", "lycabettus_hill"], kb)
+    philopappos, lycabettus = text.splitlines()
+    assert "free price" in philopappos
+    assert "price unverified" in lycabettus and "free price" not in lycabettus
+
+
+def test_always_open_describes_hours_without_claiming_physical_accessibility(kb):
+    text = render_place_facts(kb["changing_of_the_guard"], date(2026, 9, 22), None, None)
+    assert "no opening-hours restriction" in text
+    assert "always accessible" not in text and "Access: unknown" in text
 
 
 def test_a_plan_with_every_price_confirmed_says_so_and_multiplies_for_a_group(kb):

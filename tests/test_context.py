@@ -75,6 +75,12 @@ def test_spelling_differences_do_not_cause_false_alarms():
     assert check_numbers("It costs 30.5 EUR.", "Price 30 EUR")[1] == ["It costs 30.5 EUR."]  # a genuinely different figure is still caught
 
 
+def test_written_prices_and_durations_cannot_bypass_the_number_check():
+    assert check_numbers("It costs fifty euros.", "Price 30 EUR")[1] == ["It costs fifty euros."]
+    assert check_numbers("Allow forty-five minutes.", "Visit 45 min")[1] == []
+    assert check_numbers("Allow forty six minutes.", "Visit 45 min")[1] == ["Allow forty six minutes."]
+
+
 # ---- citation normaliser: every bracket style, validated ----
 
 ALLOWED = {"akti_vouliagmeni_official_01", "acropolis_official_01"}

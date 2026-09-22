@@ -6,7 +6,7 @@
   6. assemble: restatement + rendered blocks + checked commentary + sources (code)
 
 No plan is built from a half-understood message, chitchat and unsupported requests get canned replies without a
-model call, and if the writer fails the reply is still complete.
+writer call, and if the writer fails the reply is still complete.
 """
 import json
 import re
@@ -84,7 +84,7 @@ class _Turn:
         self.shown_before = list(session.state.plan_stops)  # the plan as the user last saw it, before this turn changed anything
         self.now = deps.now()
         self.weather: WeatherSnapshot | None = None
-        self.flags: set[str] = set()
+        self.used_notes: list[PracticalNote] = []
         self.itinerary = None  # set when the plan block ran this turn
         self.unresolved: list[str] = []  # places asked about in a safety/weather question that are not in the data
 
@@ -121,14 +121,20 @@ class _Turn:
         except WeatherUnavailable:
             return NO_COVERAGE
 
+    def advice(self, conditions: set[str]) -> list[str]:
+        """Render each matching verified note at most once and retain the exact records for attribution."""
+        seen = {note.id for note in self.used_notes}
+        selected = [note for note in notes_for(conditions, self.deps.notes) if note.id not in seen]
+        self.used_notes.extend(selected)
+        return [note.description for note in selected]
+
     # ----- blocks -----
     def weather_block(self) -> Block:
         result = self.forecast()
         if isinstance(result, str):
             return Block("weather", result)
         text, flags = result
-        self.flags |= flags
-        advice = [n.description for n in notes_for(flags | set(self.ex.conditions_mentioned), self.deps.notes)]
+        advice = self.advice(flags | set(self.ex.conditions_mentioned))
         return Block("weather", "\n".join([text, *advice]), used_weather=True)
 
     def safety_block(self) -> Block:
@@ -137,7 +143,6 @@ class _Turn:
         forecast_flags = set() if isinstance(result, str) else result[1]
         flags = said | forecast_flags
         lines = [result if isinstance(result, str) else result[0]]
-        self.flags |= flags
         if "storm" in flags:
             source = "a storm is forecast" if "storm" in forecast_flags else "you mention a storm"
             verdict = f"NOT ADVISED: {source}, and outdoor activity in a storm is dangerous."
@@ -150,7 +155,7 @@ class _Turn:
         else:
             verdict = "The forecast shows no weather-related risk for that time."
         lines.insert(0, "Safety check: " + verdict)
-        lines += [n.description for n in notes_for(flags, self.deps.notes)]
+        lines += self.advice(flags)
         for text in self.unresolved:
             lines.append(f'I do not have "{text}" in my data, so this is a general check of the conditions, not advice about that place.')
         if any(m.role == "ask_about" for m in self.ex.place_mentions) or "hike" in " ".join(str(m.text) for m in self.ex.place_mentions).lower():
@@ -249,7 +254,7 @@ def _requested_status(update, itinerary, kb) -> list[dict]:
             continue
         pid = r["id"]
         status = "in_plan" if pid in active else "left_out" if pid in left else "not_added"
-        reason = left[pid].reason.rstrip(".") if pid in left else "" if pid in active else "the plan could not be built"
+        reason = left[pid].reason.rstrip(".") if pid in left else "" if pid in active else "it did not satisfy the plan constraints"
         out.append({"asked_as": r["asked_as"], "resolved_to": kb[pid].name, "status": status, "reason": reason})
     return out
 
@@ -274,16 +279,34 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
         return TurnResult(reply, "error", llm_calls=1, error=f"{type(e).__name__}: {str(e)[:300]}")
     ex, backstops = apply_backstops(ex, message, has_plan=bool(session.state.plan_stops), kb=deps.kb)
     sources, intents = resolve_sources(ex), set(ex.intents)
-    if intents <= {"chitchat", "unsupported"}:  # no model call for these: cheap, and nothing to inject into
+    if intents <= {"chitchat", "unsupported"}:  # extraction already ran; no writer call is needed
         return TurnResult(UNSUPPORTED if "unsupported" in intents else CHITCHAT, "canned", extraction=ex, sources=sources, llm_calls=1, backstops=backstops)
 
     checking_only = "check_feasibility" in intents and not intents & {"plan_itinerary", "modify_itinerary"}
     work = session.state.model_copy(deep=True)
     if checking_only:  # "can I visit X and Y before 17:00?" is a question: it must not rewrite the plan
         work.plan_stops, work.must_have, work.open_slots, work.requested_stops = [], [], [], []
-    update = apply_extraction(work, ex, deps.kb, deps.now().date())
+    # In "Will it rain this afternoon? Change my plan if needed", the part of day scopes the forecast; it is not a
+    # request to replace the saved itinerary's hours. An explicit day still moves the plan to that day, and explicit
+    # start/end/duration values still edit its hours.
+    tw = ex.constraints.time_window
+    weather_part_scope = bool(
+        session.state.plan_stops
+        and "weather" in intents
+        and "modify_itinerary" in intents
+        and "plan_itinerary" not in intents
+        and tw is not None
+        and tw.part_of_day is not None
+    )
+    state_ex = ex
+    if weather_part_scope:
+        state_ex = ex.model_copy(deep=True)
+        state_ex.constraints.time_window = tw.model_copy(update={"part_of_day": None})
+    update = apply_extraction(work, state_ex, deps.kb, deps.now().date())
     qwindow = work.window.model_copy(deep=True)
-    if not intents & {"plan_itinerary", "modify_itinerary"} and not checking_only:
+    if weather_part_scope:
+        qwindow = window_from(tw, deps.now().date())
+    elif not intents & {"plan_itinerary", "modify_itinerary"} and not checking_only:
         stated = window_from(ex.constraints.time_window, deps.now().date())
         if stated != Window():  # a question's scope comes from what THIS message said, not from the plan
             qwindow = stated
@@ -326,18 +349,22 @@ def handle_turn(session: Session, message: str, deps: Deps) -> TurnResult:
             return TurnResult(_ask("" if checking_only else describe_state(turn.work, deps.kb, update), [made]), "clarification", extraction=ex, sources=sources,
                               clarifications=[made], llm_calls=1, backstops=backstops)
         blocks.append(made)
+    remaining_advice = turn.advice(set(ex.conditions_mentioned))
+    if remaining_advice:
+        blocks.append(Block("safety", "\n".join(remaining_advice)))
 
     requested = _requested_status(update, turn.itinerary, deps.kb)  # what happened to each place the user named
     for entry in requested:  # "Requested: X" becomes the truth once the plan has confirmed or refused it
         old = f"Requested: {entry['resolved_to']}"
         new = {"in_plan": f"Added to the plan: {entry['resolved_to']}",
-               "left_out": f"Requested but left out: {entry['resolved_to']} (see 'Left out' below for why)"}.get(entry["status"], old)
+               "left_out": f"Requested but left out: {entry['resolved_to']} (see 'Left out' below for why)",
+               "not_added": f"Could not add: {entry['resolved_to']} (see the plan notes below)"}.get(entry["status"], old)
         update.changes = [new if c == old else c for c in update.changes]
     # a question about places ("can I see X and Y?") changes nothing, so it restates nothing: the scratch state must not leak
     restatement = "" if checking_only else describe_state(turn.work, deps.kb, update, show_plan=not any(b.kind == "plan" for b in blocks))
     places = [deps.kb[i] for i in dict.fromkeys(i for b in blocks for i in b.places)]
     footer = sources_footer(places, any(b.used_weather for b in blocks), any(b.used_routing for b in blocks),
-                            [n.title + " (" + ", ".join(n.source_urls) + ")" for n in notes_for(turn.flags, deps.notes)])
+                            [n.title + " (" + ", ".join(n.source_urls) + ")" for n in turn.used_notes])
     ctx = TurnContext(restatement, blocks, footer, PARTLY_UNSUPPORTED if "unsupported" in intents else "",
                       requested=requested, sources={p.source_id: p.name for p in places})  # ONE object: the reply and the writer prompt both come from it
     result = TurnResult("", "blocks", blocks=[b.kind for b in blocks], extraction=ex, sources=sources, llm_calls=1, backstops=backstops)

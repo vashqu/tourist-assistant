@@ -27,7 +27,7 @@
 <text x="460.0" y="323" text-anchor="middle" font-size="12" fill="#333">ambiguous or unknown? ask, and stop</text>
 <rect x="290" y="345" width="340" height="66" rx="9" fill="#dce9fb" stroke="#2f6fbd" stroke-width="2"/>
 <text x="460.0" y="368" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">4. Dispatch by intent</text>
-<text x="460.0" y="387" text-anchor="middle" font-size="12" fill="#333">required sources UNION the model's request</text>
+<text x="460.0" y="387" text-anchor="middle" font-size="12" fill="#333">code-derived required sources</text>
 <text x="460.0" y="403" text-anchor="middle" font-size="12" fill="#333">missing_from_llm is logged as an error</text>
 <rect x="290" y="425" width="340" height="146" rx="9" fill="#dce9fb" stroke="#2f6fbd" stroke-width="2"/>
 <text x="460.0" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">5. Blocks build ONE TurnContext</text>

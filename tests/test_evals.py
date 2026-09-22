@@ -45,6 +45,16 @@ def test_half_of_the_turns_replay_real_model_output(dataset):
     assert recorded >= len(turns) * 0.4  # mistakes of the real model are in the set, not only what we hoped it would say
 
 
+def test_w01_replays_the_assignment_weather_follow_up(dataset):
+    case = next(c for c in dataset["cases"] if c["id"] == "W-01")
+    assert len(case["turns"]) == 2
+    follow_up = case["turns"][1]
+    assert follow_up["message"] == "Will it rain this afternoon? Change my plan if needed."
+    assert follow_up["extraction_source"] == "recorded"
+    assert follow_up["extraction"]["intents"] == ["weather", "modify_itinerary"]
+    assert follow_up["extraction"]["constraints"]["time_window"] == {"part_of_day": "afternoon"}
+
+
 def test_every_check_name_in_the_dataset_is_implemented(results):
     unknown = [(r.case["id"], c.name) for r in results for t in r.turns for c in t.checks if c.detail == "unknown check"]
     assert unknown == []

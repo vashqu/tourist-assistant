@@ -32,7 +32,13 @@ def render_plan(it: Itinerary) -> str:
 
 
 def render_suggestions(ids: list[str], kb: dict[str, Attraction]) -> str:
-    return "\n".join(f"  {i}. {kb[p].name}: {kb[p].summary} ({kb[p].setting}, {kb[p].price_tier} price)" for i, p in enumerate(ids, 1))
+    def price_label(a: Attraction) -> str:
+        return f"{a.price_tier} price" if a.price_verified else "price unverified"
+
+    return "\n".join(
+        f"  {i}. {kb[p].name}: {kb[p].summary} ({kb[p].setting}, {price_label(kb[p])})"
+        for i, p in enumerate(ids, 1)
+    )
 
 
 def _clock(intervals: list[tuple[datetime, datetime]]) -> str:
@@ -45,7 +51,7 @@ def render_place_facts(a: Attraction, day: date, at: time | None, weather: Weath
     if closed:
         hours = f"closed on {fmt_day(day)} ({closed})"
     elif a.hours_type == "always_open":
-        hours = "a public place, always accessible"
+        hours = "a public place with no opening-hours restriction"
     elif unconfirmed:
         hours = "opening hours are not confirmed"
     else:
@@ -119,8 +125,9 @@ def render_cost_ledger(ids: list[str], kb: dict[str, Attraction], adults: int | 
     if not ids:
         return "You do not have a plan yet, so there is nothing to add up."
     places = [kb[i] for i in ids]
-    priced = [a for a in places if a.price_verified and a.admission_eur]
-    free = [a for a in places if a.price_verified and a.admission_eur == 0]
+    confirmed = [a for a in places if a.price_verified]
+    priced = [a for a in confirmed if a.admission_eur]
+    free = [a for a in confirmed if a.admission_eur == 0]
     unconfirmed = [a for a in places if not a.price_verified]
     lines = ["Ticket cost for your plan (adult, regular admission, per person):"]
     for a in priced:
@@ -132,7 +139,7 @@ def render_cost_ledger(ids: list[str], kb: dict[str, Attraction], adults: int | 
             f"{a.name} (listed as {a.price_tier}, but no source states a price)" if a.price_tier == "free" else f"{a.name} (no price on record)"
             for a in unconfirmed))
     total = sum(a.admission_eur for a in priced)
-    if priced:
+    if confirmed:
         lines.append(f"  Known total: {_eur(total)} per adult" + (f", PARTIAL: {len(unconfirmed)} stop(s) have no confirmed price" if unconfirmed else " (all stops have a confirmed price)"))
         if adults and adults > 1:
             lines.append(f"  For {adults} adults: {_eur(total * adults)}")

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from tourist.extraction import Extraction, TimeWindow
 from tourist.models import Attraction
 from tourist.places import resolve_place
-from tourist.planner import MAX_STOPS, Itinerary, PlanRequest
+from tourist.planner import MAX_STOPS, Itinerary, PlanRequest, requires_event_alignment
 
 MAX_ITEMS = 10  # cap for every free-text list; the oldest entries fall off
 MAX_LISTED = 8  # how many numbered items are ever shown or sent to the model
@@ -43,7 +43,6 @@ class Slot(BaseModel):
     replaces: str
     setting: Literal["indoor", "outdoor"] | None = None
     types: list[str] = []
-    interests: list[str] = []
 
 
 class SessionState(BaseModel):
@@ -309,7 +308,7 @@ def _merge_mention(state: SessionState, mention, kb, up: TurnUpdate, soft_unknow
         state.must_have = _remove(state.must_have, [pid])
         state.requested_stops = _remove(state.requested_stops, [pid])
         r = mention.replacement
-        state.open_slots.append(Slot(replaces=pid, setting=r.setting if r else None, types=list(r.types) if r else [], interests=list(r.interests) if r else []))
+        state.open_slots.append(Slot(replaces=pid, setting=r.setting if r else None, types=list(r.types) if r else []))
         up.changes.append(f"Replacing {name}" + (f" with something {r.setting}" if r and r.setting else ""))
 
 
@@ -328,7 +327,7 @@ def _apply_type_exclusions(state: SessionState, kb, up: TurnUpdate) -> None:
 # ---------- what the user sees, what the model sees, what the planner gets ----------
 
 def describe_state(state: SessionState, kb: dict[str, Attraction], update: TurnUpdate | None = None, show_plan: bool = True) -> str:
-    """The restatement shown at the start of every reply, built by code so it cannot be reworded or omitted."""
+    """The restatement for stateful replies, built by code so it cannot be reworded or omitted."""
     lines = []
     if update and update.changes:
         lines.append("Understood this turn: " + "; ".join(update.changes) + ".")
@@ -372,7 +371,10 @@ def to_plan_request(state: SessionState, kb: dict[str, Attraction], now: datetim
     if isinstance(window, Clarification):
         return window
     day, start, end = window
-    wanted = [r for r in state.requested_stops if r not in state.excluded_places]  # named places stay in play until the user drops them
+    wanted = [r for r in state.requested_stops
+              if r not in state.excluded_places and not requires_event_alignment(kb[r])]
+    # Named event-only records remain remembered as requests, but are not presented to the planner until it can
+    # align fixed event starts. Other named places stay in play until the user drops them.
     stops = (wanted + [s for s in state.plan_stops if s not in wanted])[:MAX_STOPS]
     return PlanRequest(day=day, start=start, end=end, stops=stops, must_have=[m for m in state.must_have if m in stops],
                        pace=state.pace or "normal", requested=[r for r in wanted if r in stops])

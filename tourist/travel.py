@@ -13,7 +13,6 @@ from datetime import datetime
 from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 
 from tourist.models import Attraction
 
@@ -61,7 +60,6 @@ def _fingerprint(kb: dict[str, Attraction]) -> str:
 
 
 def _fetch_matrix(kb: dict[str, Attraction], client: httpx.Client | None, api_key: str | None) -> list[list[float | None]]:
-    load_dotenv(ROOT / ".env")
     api_key = api_key or os.getenv("HEIGIT_API_KEY")
     if not api_key:
         raise TravelApiError("HEIGIT_API_KEY is not set")

@@ -68,6 +68,15 @@ def validate_citations(text: str, allowed: set[str]) -> tuple[str, list[str], li
 
 
 _CHECKED_FIGURE = re.compile(r"\b(\d{1,2}:\d{2})\b|(\d+(?:\.\d+)?)\s*(?:EUR|euros?|\u20ac)|\u20ac\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*[- ]?(?:min|minutes?|hours?|hrs?)\b", re.I)
+_SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen"
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety"
+_WRITTEN_NUMBER = rf"(?:{_SMALL.replace(' ', '|')}|(?:{_TENS.replace(' ', '|')})(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)"
+_CHECKED_WRITTEN_FIGURE = re.compile(
+    rf"\b({_WRITTEN_NUMBER})\s*(?:EUR|euros?|minutes?|hours?|hrs?)\b", re.I
+)
+_WORD_VALUES = {word: value for value, word in enumerate(_SMALL.split())} | {
+    word: value for value, word in zip(range(20, 100, 10), _TENS.split())
+}
 
 
 def _canonical(figure: str) -> str:
@@ -78,14 +87,20 @@ def _canonical(figure: str) -> str:
     return f"{float(figure):g}"
 
 
+def _canonical_written(figure: str) -> str:
+    return str(sum(_WORD_VALUES[part] for part in re.split(r"[- ]", figure.lower())))
+
+
 def check_numbers(text: str, allowed_text: str) -> tuple[str, list[str]]:
     """Every time, price and duration in the commentary must appear in what the user was shown (or the facts).
     A sentence that introduces one that does not is removed. Returns (clean text, removed sentences)."""
     allowed = {_canonical(f) for f in re.findall(r"\d+(?:[.:]\d+)?", allowed_text)}
+    allowed |= {_canonical_written(m.group(1)) for m in _CHECKED_WRITTEN_FIGURE.finditer(allowed_text)}
     kept, removed = [], []
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         figures = [next(g for g in m.groups() if g) for m in _CHECKED_FIGURE.finditer(sentence)]
-        if any(_canonical(f) not in allowed for f in figures):
+        written = [m.group(1) for m in _CHECKED_WRITTEN_FIGURE.finditer(sentence)]
+        if any(_canonical(f) not in allowed for f in figures) or any(_canonical_written(f) not in allowed for f in written):
             removed.append(sentence)
         else:
             kept.append(sentence)

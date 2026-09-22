@@ -3,28 +3,15 @@ Usage: uv run python -m scripts.live_demo ["message 1" "message 2" ...]   (defau
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
 
-from dotenv import load_dotenv
-from groq import Groq
-
-from tourist.extraction import extract
-from tourist.kb import load_attractions, load_notes
-from tourist.orchestrator import Deps, Session, handle_turn
-from tourist.retrieval import build_index, retrieve
-from tourist.travel import get_travel_times
-from tourist.weather import fetch_snapshot, load_thresholds
-from tourist.writer import groq_writer
+from tourist.cli import build_deps
+from tourist.orchestrator import Session, handle_turn
 
 DEFAULT = ["I have five hours tomorrow.", "I do not want the museum.", "And I will have my 10-year-old daughter with me.",
            "Will it rain this afternoon?", "Who built the Olympieion?"]
 
 if __name__ == "__main__":
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-    client, kb = Groq(), load_attractions()
-    build_index(kb)
-    deps = Deps(kb, load_notes(), get_travel_times(kb), retrieve, fetch_snapshot,
-                lambda message, context: extract(client, message, context), groq_writer(client), datetime.now, load_thresholds())
+    deps = build_deps(datetime.now)
     session = Session()
     for message in sys.argv[1:] or DEFAULT:
         t0 = time.time()

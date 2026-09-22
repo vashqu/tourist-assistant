@@ -35,7 +35,7 @@ The independent checker in step 5 is what separates "the planner is wrong" from 
 
 ## 4. Reproduce locally
 
-The whole system runs offline. I would rebuild the session from the log: replay the recorded extraction of each turn through the real pipeline with the recorded forecast fixture and the cached walking times, and fix the clock with `--now` to the report's time. This is the same replay mechanism the evaluation uses (its recorded model outputs are real model outputs), so I need no tokens and no network, and the result is deterministic. If it reproduces, I turn the session into a failing test first (a new evaluation case with the expected behaviour), then fix it. If it does not reproduce, the difference between the log and my replay (data version, clock, weather) is itself the finding.
+The regression path runs offline once the incident inputs have been captured. I would replay the logged extraction through the real pipeline with the matching recorded forecast fixture, cached walking times and fixed application clock. This is the same mechanism the evaluation uses, so it needs no tokens or network and is deterministic for those captured inputs. Today's CLI log does not store the forecast payload or data version, so an exact production replay remains a stated observability gap (section 2). If the reconstruction reproduces, I turn it into a failing evaluation case before fixing it; if it does not, the missing input or version difference is itself the first finding.
 
 ## 5. Immediate mitigation
 

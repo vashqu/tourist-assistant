@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from tourist.models import Attraction
-from tourist.planner import MAX_STOPS, Itinerary, PlanRequest, plan
+from tourist.planner import MAX_STOPS, Itinerary, PlanRequest, plan, requires_event_alignment
 from tourist.places import normalize
 from tourist.state import Clarification, SessionState, Slot, resolve_window, to_plan_request
 from tourist.travel import TravelTimes
@@ -47,6 +47,14 @@ class BuiltPlan:
     notes: list[str] = field(default_factory=list)
 
 
+def _clear_plan_view(state: SessionState) -> None:
+    """No rendered itinerary means no stale itinerary or numbered plan may remain in session state."""
+    state.itinerary = None
+    state.previous_plan = []
+    state.plan_notes = []
+    state.show([])
+
+
 def _visit(a: Attraction, pace: str) -> int:
     return getattr(a.visit_minutes, PACE_FIELD[pace])
 
@@ -56,19 +64,31 @@ def _excluded_by_interest(state: SessionState, a: Attraction) -> bool:
     return bool(words & ({normalize(t) for t in a.tags} | {normalize(a.type)}))
 
 
+def _price_issue(state: SessionState, a: Attraction) -> str | None:
+    if state.max_price_tier is None:
+        return None
+    if not a.price_verified:
+        return f"its ticket price is unverified, so I cannot confirm it meets your {state.max_price_tier} budget"
+    if TIER[a.price_tier] > TIER[state.max_price_tier]:
+        return f"its {a.price_tier} price tier exceeds your {state.max_price_tier} budget"
+    return None
+
+
 def _eligible(state: SessionState, a: Attraction, slot: Slot | None, avoid: set[str], relaxed: set[str]) -> bool:
     if a.id in state.plan_stops or a.id in state.excluded_places or a.id in avoid:
         return False
     if a.type in state.excluded_types or _excluded_by_interest(state, a):
         return False
+    if requires_event_alignment(a):
+        return False  # factual answers are fine; automatic plans must wait for event-aware scheduling
     if state.with_children and not a.child_friendly:
         return False
     if state.mobility == "wheelchair" and a.accessibility != "full":
         return False  # only places whose source states full access are ever proposed
     if state.mobility == "limited_walking" and a.accessibility == "none":
         return False
-    if state.max_price_tier and TIER[a.price_tier] > TIER[state.max_price_tier]:
-        return False
+    if _price_issue(state, a):
+        return False  # a hard budget cannot be satisfied by an editorial, unverified tier
     if "wanted_types" not in relaxed and state.wanted_types and a.type not in state.wanted_types:
         return False
     if slot and slot.types and a.type not in slot.types:
@@ -123,7 +143,7 @@ def _why(state: SessionState, a: Attraction, near: tuple[str, int] | None, kb) -
         reasons.append("a headline sight for a first visit")
     if state.interests and set(state.interests) & {normalize(t) for t in a.tags}:
         reasons.append("matches your interest in " + ", ".join(sorted(set(state.interests) & {normalize(t) for t in a.tags})))
-    reasons.append(f"{a.setting}, {a.price_tier} price")
+    reasons.append(f"{a.setting}, " + (f"{a.price_tier} price" if a.price_verified else "price unverified"))
     if state.with_children and a.child_friendly:
         reasons.append("child-friendly")
     if state.mobility and a.accessibility == "full":
@@ -131,6 +151,23 @@ def _why(state: SessionState, a: Attraction, near: tuple[str, int] | None, kb) -
     if near:
         reasons.append(f"about {near[1]} min on foot from {kb[near[0]].name}")
     return reasons
+
+
+def _accessibility_warnings(state: SessionState, kb: dict[str, Attraction]) -> list[str]:
+    """Warnings for retained or explicitly named stops that bypass proposal-time wheelchair filtering."""
+    if state.mobility != "wheelchair":
+        return []
+    warnings = []
+    for pid in state.plan_stops:
+        a = kb[pid]
+        if a.accessibility == "full":
+            continue
+        status = "not confirmed" if a.accessibility == "unknown" else f"recorded as {a.accessibility}"
+        warnings.append(
+            f"Accessibility warning for {a.name}: wheelchair access is {status}. "
+            f"{a.accessibility_note} Confirm access before relying on this stop."
+        )
+    return warnings
 
 
 def _central(pid: str, kb: dict[str, Attraction], travel: TravelTimes) -> bool:
@@ -269,6 +306,29 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
     minutes = int((datetime.combine(day, end) - datetime.combine(day, start)).total_seconds() // 60)
     pace = s.pace or "normal"
     built = BuiltPlan(s)
+    original = list(s.plan_stops)
+    events = [pid for pid in original if requires_event_alignment(kb[pid])]
+    price_rejections = {pid: reason for pid in original if (reason := _price_issue(s, kb[pid]))}
+
+    for pid in events:
+        s.plan_stops.remove(pid)
+        s.must_have = [item for item in s.must_have if item != pid]
+        built.notes.append(f"I cannot schedule {kb[pid].name} reliably because it has fixed event times that this planner cannot align yet.")
+    for pid, reason in price_rejections.items():
+        if pid in s.plan_stops:
+            s.plan_stops.remove(pid)
+        s.must_have = [item for item in s.must_have if item != pid]
+        s.requested_stops = [item for item in s.requested_stops if item != pid]
+        if not any(slot.replaces == pid for slot in s.open_slots):
+            s.open_slots.append(Slot(replaces=pid))
+        built.notes.append(f"I left out {kb[pid].name} because {reason}.")
+    if events or price_rejections:
+        s.show(s.plan_stops)
+
+    built.notes += _accessibility_warnings(s, kb)
+    if original and len(events) == len(original):
+        _clear_plan_view(s)
+        return built  # retain the request, but do not present an event as an active itinerary stop
     fresh = not s.plan_stops  # only plans the proposer built are topped up; a user's own list is never padded
     if fresh:
         s.open_slots = []
@@ -276,6 +336,7 @@ def build_plan(state: SessionState, kb: dict[str, Attraction], retriever: Retrie
         built.notes += proposal.notes
         apply_proposal(s, proposal)
         if not s.plan_stops:
+            _clear_plan_view(s)
             return built
     shown = list(s.plan_stops)  # the order the user has seen (empty for a fresh plan)
     itinerary = _replan(s, kb, travel, weather, now, thresholds, [] if fresh else shown)

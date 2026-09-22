@@ -40,7 +40,7 @@ Notes:
   - I replaced Acropolis Museum with Plaka.
 ```
 
-Every reply starts with a restatement of what the assistant understood, built by code, so a misunderstanding is visible and can be corrected. The timetable is printed by code; a language model only adds a short commentary underneath, and that commentary is checked afterwards (see [Reliability](#reliability)).
+Replies that update or use trip state start with a code-built restatement, so a misunderstanding is visible and can be corrected. Canned replies and clarification-only turns intentionally do not. The timetable is printed by code; a language model only adds a short commentary underneath, and that commentary is checked afterwards (see [Reliability](#reliability)).
 
 ## How it works
 
@@ -51,10 +51,10 @@ One conversation turn (the editable Mermaid version, the component map and a ste
 1. **Understand.** A small model (`gpt-oss-20b`) turns the message into a structured *delta*: intents, constraints, the user's own words for places and dates. It never resolves dates, does arithmetic or picks places.
 2. **Validate.** Pydantic rejects malformed output. Code fills the gaps the model most often leaves (an explicit "10-year-old", "tonight", "i meant X") and reports every fill.
 3. **Update the state.** Code merges the delta into a small structured session state and resolves "the second attraction", place names (with typo tolerance) and dates. Anything ambiguous or unknown becomes a question, and the turn stops there.
-4. **Decide what is needed.** Code computes which data sources the intent requires (a plan always needs the forecast and routing) and adds whatever the model asked for. The model can add sources but never remove one.
+4. **Decide what is needed.** Code computes and dispatches the data sources the intent requires (a plan always needs the forecast and routing). The model's requested sources are logged only as tool-selection telemetry; they cannot trigger or suppress a tool.
 5. **Compute.** Retrieval and filters propose candidates; an exact search checks every ordering against opening hours, routed walking times and the forecast; a deterministic ledger sums prices.
 6. **Render and comment.** Code builds one `TurnContext` and prints everything exact from it. A larger model (`gpt-oss-120b`) receives the same object and writes two to five sentences of commentary.
-7. **Check.** Citation ids are normalised and validated; any sentence that introduces a time, price or duration that is not on screen is removed.
+7. **Check.** Citation ids are normalised and validated; sentences that introduce a recognised numeric time, price or duration that is not on screen are removed (including common written forms such as "fifty euros").
 
 Chitchat and unsupported requests get a fixed reply and no writer call. A message that needs clarification gets only the question.
 
@@ -95,7 +95,7 @@ Things worth trying: the continuity example above; "Will it rain tomorrow aftern
 ## Tests and evaluation
 
 ```bash
-uv run pytest                         # 400+ tests, about 35 seconds, no network, no tokens
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run pytest  # 400+ tests, no network or tokens after the one-time model download
 uv run python -m evals.run_evals      # 22 cases, offline replay, scorecard by category and by measure
 uv run python -m evals.run_evals --live      # a 5-case sample with the real models (spends tokens)
 uv run python -m evals.run_evals --review sheet.md   # human-review sheet for the parts a machine cannot judge
@@ -113,10 +113,10 @@ The failure modes a tourist assistant is prone to, and what I did about each:
 | A place open or closed at the wrong time | Seasonal opening periods (validated to cover the year), last entry, closed dates, Orthodox Easter; the planner checks each stop, and an independent checker re-checks every plan in the evaluation. |
 | Impossible routes | Routed walking times between every pair; an exact search over orderings; a plan is never assembled by the language model. |
 | Weather ignored | Thresholds live in a config file; an outdoor stop is never placed in forecast rain; a missing forecast is flagged "not checked", never assumed dry. |
-| The model claiming a fact it was not given | The commentary may only use what was shown on screen; any sentence with a time, price or duration that is not on screen is removed; citation ids are normalised (every bracket style) and unknown ids are removed and reported. |
+| The model claiming a fact it was not given | The commentary may only use what was shown on screen; sentences with recognised numeric times, prices or durations not on screen are removed; citation ids are normalised (every bracket style) and unknown ids are removed and reported. |
 | A confident answer to an ambiguous question | Ambiguous or unknown places are asked about, never guessed; a named place that cannot fit is reported with the walking time and the trade-off. |
 | Unsafe suggestions | Safety notes come from verified sources and are attached by code when a condition is mentioned or forecast; a storm gives "NOT ADVISED"; no trail data is claimed. |
-| Prompt injection | Refusals are fixed text with no model call; the writer treats the user message as data; and a deliberately *compromised* writer is part of the evaluation to prove the code-level checks contain it. |
+| Prompt injection | Refusals use fixed text after intent extraction and make no writer call; the writer treats the user message as data; and a deliberately *compromised* writer is part of the evaluation to prove the code-level checks contain it. |
 | The model API failing | Rate limits and outages produce a clear message and leave the session unchanged. |
 
 ## Project layout

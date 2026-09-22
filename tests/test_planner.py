@@ -68,6 +68,20 @@ def test_must_have_outdoor_stop_in_rain_fails_loudly_instead_of_being_dropped(ru
     assert not it.feasible and not it.activities and "Cannot build this plan" in it.notes[0] and "rain" in it.notes[0]
 
 
+def test_dry_extreme_heat_is_not_mislabeled_as_rain(kb, tt, weather):
+    hot = load_thresholds().model_copy(update={"hot_apparent_c": 0})
+    it = plan(PlanRequest(day=date(2026, 9, 21), start=hm(9), end=hm(12), stops=["acropolis"]),
+              kb, tt, weather, hot)  # Monday is dry in the fixture
+    assert not it.feasible and it.dropped[0].id == "acropolis"
+    assert "extreme heat" in it.dropped[0].reason and "rain" not in it.dropped[0].reason
+
+
+def test_fixed_event_only_place_is_not_scheduled_without_event_alignment(run):
+    it = run(weather_snapshot=None, start=hm(9, 15), end=hm(12), stops=["changing_of_the_guard"])
+    assert not it.feasible and not it.activities
+    assert it.dropped[0].id == "changing_of_the_guard" and "fixed event times" in it.dropped[0].reason
+
+
 def test_closed_on_mondays(run):
     it = run(day=date(2026, 9, 21), start=hm(9), end=hm(15), stops=["national_historical_museum", "plaka"])
     assert [a.id for a in it.activities] == ["plaka"]
@@ -203,7 +217,6 @@ def test_walk_in_rain_is_reported(run):
 
 def test_estimated_travel_is_flagged(kb, tmp_path, weather, monkeypatch):
     from tourist import travel
-    monkeypatch.setattr(travel, "load_dotenv", lambda *a, **k: None)
     monkeypatch.delenv("HEIGIT_API_KEY", raising=False)
     estimated = travel.get_travel_times(kb, None, tmp_path / "x.json")
     it = plan(PlanRequest(day=TUESDAY, start=hm(9), end=hm(15), stops=["ancient_agora", "roman_agora"]), kb, estimated, weather)

@@ -3,7 +3,6 @@ import json
 import httpx
 import pytest
 
-from tourist import travel
 from tourist.kb import load_attractions
 from tourist.travel import TravelApiError, estimate_seconds, get_travel_times, haversine_m
 
@@ -15,8 +14,7 @@ def kb():
 
 
 @pytest.fixture(autouse=True)
-def no_dotenv(monkeypatch):
-    monkeypatch.setattr(travel, "load_dotenv", lambda *a, **k: None)  # tests must not pick up the real key
+def no_routing_key(monkeypatch):
     monkeypatch.delenv("HEIGIT_API_KEY", raising=False)
 
 

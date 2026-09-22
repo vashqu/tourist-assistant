@@ -14,7 +14,7 @@ flowchart TB
         val["2. Validate + backstops<br/>Pydantic, closed-pattern fixes"]:::code
         state["3. Session state<br/>deltas merged by code<br/>place and time resolution"]:::code
         ask{{"ambiguous or<br/>unknown place?"}}:::code
-        disp["4. Dispatch by intent<br/>required sources UNION model request"]:::code
+        disp["4. Dispatch by intent<br/>code-derived required sources"]:::code
         ctx["5. TurnContext<br/>ONE object for the screen AND the writer"]:::code
     end
 
@@ -91,7 +91,7 @@ The assignment asks which part is decided by the LLM, which comes from retrieval
 | Walking time between two places | **Live API** (OpenRouteService), cached | 34 min NAM to the Acropolis Museum |
 | Whether a plan is feasible | **Code** (exact search, checked again independently) | open at that time, walk fits, outdoor stops dry |
 | Dates, time windows, "the second attraction", which place a name means | **Code** | "tomorrow" becomes a calendar date |
-| Which data sources a turn needs | **Code** (required by intent) plus what the model asked for | a plan always checks the forecast |
+| Which data sources a turn needs | **Code** (required by intent); model requests are telemetry only | a plan always checks the forecast |
 | Every time, price and figure on screen | **Code** (rendered from records) | the timetable, the ticket ledger |
 | Citation ids and numbers in the commentary | **Code** (validated) | an invented source id is removed |
 | Anything unknown, ambiguous or unstated | **Never guessed**: asked, or said | unknown price: named as "not confirmed", never counted as zero |
@@ -122,7 +122,7 @@ Take "I do not want the museum." with a plan already on screen.
 1. **Extract.** The 20b model receives a two-line context (the numbered list the user can refer to, the last place discussed) and returns a small JSON delta: `intents: [modify_itinerary]`, `excluded_types: {add: [museum]}`. It does not see the plan, resolve dates or pick places.
 2. **Validate and backstop.** Pydantic rejects unknown fields. Code fills what the model most often misses (an explicit "10-year-old", "tonight", "i meant X") and reports each fill.
 3. **Merge.** Code updates the session state: adds the exclusion, removes only the museum from the plan, and opens a slot. Anything it cannot resolve safely (an ambiguous or unknown place) becomes a question, and the turn stops there.
-4. **Dispatch.** The intent requires the planner, routing and the forecast; the model's own list of sources is added on top, never subtracted from.
+4. **Dispatch.** The intent requires the planner, routing and the forecast. Code dispatches that required set; the model's own list is retained only to measure missing and extra tool requests.
 5. **Capabilities.** The proposer ranks candidates for the slot (hard filters first: exclusions, price, children, accessibility), and the planner verifies each one against opening hours, walking time and the forecast before accepting it.
 6. **Render and comment.** The `TurnContext` is built once. The timetable, notes and sources are printed by code; the writer receives the same object and adds two to five sentences.
-7. **Check.** Citation ids are normalised and validated; a sentence containing a time or price that is not on screen is removed. The reply starts with a restatement of what was understood, so a misunderstanding is visible and correctable.
+7. **Check.** Citation ids are normalised and validated; a sentence containing a recognised numeric time or price that is not on screen is removed. Stateful replies start with a restatement of what was understood, so a misunderstanding is visible and correctable.

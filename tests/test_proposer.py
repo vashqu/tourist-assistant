@@ -8,7 +8,7 @@ import pytest
 from tourist import retrieval
 from tourist.kb import load_attractions
 from tourist.planner import format_itinerary
-from tourist.proposer import _eligible, apply_proposal, build_plan, propose
+from tourist.proposer import _eligible, _why, apply_proposal, build_plan, propose
 from tourist.state import SessionState, Slot, Window
 from tourist.travel import get_travel_times
 from tourist.weather import conditions_between, load_thresholds, parse_open_meteo
@@ -81,9 +81,49 @@ def test_wheelchair_allows_full_access_only(kb):
         assert _eligible(s, kb["plaka"].model_copy(update={"accessibility": level}), None, set(), set()) is allowed, level
 
 
+@pytest.mark.parametrize("requested", [False, True])
+def test_named_or_current_non_full_access_stop_gets_an_explicit_warning(kb, tt, weather, requested):
+    stops = ["acropolis"]
+    s = state(day=date(2026, 9, 23), start=time(9), end=time(13), mobility="wheelchair", plan_stops=stops,
+              requested_stops=stops if requested else [])
+    built = build_plan(s, kb, None, tt, weather, NOW)
+    assert "acropolis" in built.state.plan_stops  # an explicit/current stop is allowed, but never silently
+    warning = next(n for n in built.notes if n.startswith("Accessibility warning for Acropolis"))
+    assert "recorded as partial" in warning and "Confirm access" in warning
+
+
+def test_fixed_event_only_places_are_not_automatic_candidates(kb):
+    guard = kb["changing_of_the_guard"]
+    assert guard.scheduled_events
+    assert not _eligible(state(minutes=480), guard, None, set(), set())
+
+
 def test_price_ceiling_is_a_hard_filter(kb, tt, index, weather):
     built = build_plan(state(minutes=480, max_price_tier="free"), kb, index, tt, weather, NOW)
-    assert built.state.plan_stops and all(kb[i].price_tier == "free" for i in built.state.plan_stops)
+    assert built.state.plan_stops and all(kb[i].price_verified and kb[i].price_tier == "free" for i in built.state.plan_stops)
+
+
+@pytest.mark.parametrize("ceiling", ["free", "low", "medium", "high"])
+def test_an_unverified_editorial_tier_never_satisfies_a_hard_price_ceiling(kb, ceiling):
+    lycabettus = kb["lycabettus_hill"]
+    assert lycabettus.price_tier == "free" and not lycabettus.price_verified
+    assert not _eligible(state(minutes=480, max_price_tier=ceiling), lycabettus, None, set(), set())
+
+
+def test_a_current_unverified_stop_is_removed_and_explained_under_a_hard_budget(kb, tt, index, weather):
+    built = build_plan(state(minutes=480, plan_stops=["lycabettus_hill"], requested_stops=["lycabettus_hill"],
+                             max_price_tier="free"), kb, index, tt, weather, NOW)
+    assert "lycabettus_hill" not in built.state.plan_stops and "lycabettus_hill" not in built.state.requested_stops
+    assert all(kb[pid].price_verified and kb[pid].price_tier == "free" for pid in built.state.plan_stops)
+    assert any("ticket price is unverified" in note for note in built.notes)
+
+
+def test_an_event_only_request_is_remembered_but_not_left_as_an_active_plan(kb, tt, weather):
+    built = build_plan(state(minutes=180, plan_stops=["changing_of_the_guard"],
+                             requested_stops=["changing_of_the_guard"]), kb, None, tt, weather, NOW)
+    assert built.itinerary is None and built.state.plan_stops == []
+    assert built.state.requested_stops == ["changing_of_the_guard"]
+    assert any("fixed event times" in note for note in built.notes)
 
 
 def test_children_exclude_places_that_are_not_child_friendly(kb, tt, index):
@@ -131,6 +171,11 @@ def test_walking_distance_keeps_the_plan_geographically_coherent(kb, tt, index):
 def test_reasons_are_recorded_for_the_answer_writer(kb, tt, index):
     p = propose(state(minutes=300, with_children=True), kb, index, tt, 300)
     assert all(p.reasons[i] for i in p.stops) and any("child-friendly" in r for i in p.stops for r in p.reasons[i])
+
+
+def test_reasons_do_not_present_an_unverified_editorial_price_as_fact(kb):
+    reasons = _why(SessionState(), kb["lycabettus_hill"], None, kb)
+    assert "outdoor, price unverified" in reasons and "outdoor, free price" not in reasons
 
 
 def test_a_failing_retriever_degrades_to_importance_ranking(kb, tt):

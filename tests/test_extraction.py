@@ -107,7 +107,7 @@ def test_vocabularies_are_shared_with_the_knowledge_base():
     assert "viewpoint" in get_args(models.PlaceType) and Constraints.model_fields["max_price_tier"].annotation is not None
 
 
-# ---- dispatch: code guarantees the minimum, the LLM can only add ----
+# ---- dispatch: code owns execution; the LLM's request is telemetry ----
 
 def test_forgetting_the_weather_cannot_skip_the_weather():
     ex = parse(intents=["plan_itinerary"], data_sources=["knowledge_base"])  # the model forgot weather, routing, planner
@@ -116,9 +116,9 @@ def test_forgetting_the_weather_cannot_skip_the_weather():
     assert r.missing_from_llm == ["planner", "routing", "weather"]  # logged: a tool-selection error to measure
 
 
-def test_extra_requested_sources_are_kept_but_flagged():
+def test_extra_requested_sources_are_flagged_but_not_dispatched():
     r = resolve_sources(parse(intents=["ask_about_place"], data_sources=["knowledge_base", "weather"]))
-    assert r.final == ["knowledge_base", "weather"] and r.extra_from_llm == ["weather"] and r.missing_from_llm == []
+    assert r.final == ["knowledge_base"] and r.extra_from_llm == ["weather"] and r.missing_from_llm == []
 
 
 def test_pure_fact_question_does_not_need_weather_or_planner():

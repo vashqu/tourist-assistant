@@ -19,7 +19,7 @@ The editable diagram, an ownership table (what is LLM, RAG, live API, code, or "
 1. **Extraction** (`gpt-oss-20b`) turns the message into a structured *delta*: intents, constraints, the user's words for places and dates.
 2. **Validation and backstops**: Pydantic checks the schema; closed-pattern code fixes what the small model reliably misses.
 3. **State merge** into a typed session state; ambiguity becomes a question and the turn stops.
-4. **Dispatch**: code decides which sources the intent requires (a plan needs weather and routing); the model may add sources, never remove one.
+4. **Dispatch**: code decides and dispatches the sources the intent requires (a plan needs weather and routing); model-requested sources are telemetry and cannot trigger or suppress a tool.
 5. **Capabilities**: retrieval, weather, walking times, proposer plus planner, price ledger, notes.
 6. **One `TurnContext`**: code renders the exact content (schedule, prices, hours) from it.
 7. **Commentary** (`gpt-oss-120b`) writes two to five sentences from the same object; code checks its citations and figures.
@@ -58,19 +58,19 @@ The plan is a structured `Itinerary`: activities with start, end, walking time b
 
 ## 7. Conversation and state (D20)
 
-State is a typed `SessionState` (window, constraints, interests, wanted types, requested stops, current itinerary, previous plan, notes, last list shown), not a transcript. Each turn produces a delta that code merges; the model receives a compact rendering of the state, so the context does not grow with the conversation and continuity ("no museums", then "make the second stop shorter") is handled by state, not by remembering text. Every reply begins with a restatement produced by code, so a misunderstanding is visible and correctable. Place references are resolved by code (exact alias, word subset, plan preference, typo tolerance). Questions about a hypothetical ("can I visit X and Y in that time?") use scratch state and do not change the plan.
+State is a typed `SessionState` (window, constraints, interests, wanted types, requested stops, current itinerary, previous plan, notes, last list shown), not a transcript. Each turn produces a delta that code merges; the model receives a compact rendering of the state, so the context does not grow with the conversation and continuity ("no museums", then "make the second stop shorter") is handled by state, not by remembering text. Stateful replies begin with a restatement produced by code, so a misunderstanding is visible and correctable; canned and clarification-only replies do not. Place references are resolved by code (exact alias, word subset, plan preference, typo tolerance). Questions about a hypothetical ("can I visit X and Y in that time?") use scratch state and do not change the plan.
 
 ## 8. Reliability and safety
 
 | Risk | Mechanism |
 |---|---|
 | Invented facts | Facts printed by code from records; unknown fields are `null` and named as unknown |
-| Wrong times or prices in prose | The writer sees what is on screen and may not add a time, price or duration; `check_numbers` removes any sentence that does (figures compared in canonical form) |
+| Wrong times or prices in prose | The writer sees what is on screen and may not add a time, price or duration; `check_numbers` removes sentences with recognised numeric figures that were not provided (digit forms plus common written prices/durations) |
 | Bad citations | All bracket styles are normalised, unknown ids removed and reported (D25) |
 | Weak extraction | Backstops for closed patterns (ages, time words, "i meant X", cost and "why" questions) and Pydantic validation; every fill is reported in `--debug` |
 | Ambiguity | Ask, never guess; a clarification turn returns only the question |
 | Safety | Verified notes attached by code; a forecast storm gives "NOT ADVISED" and no trail claims |
-| Refusals and injection | Fixed-text refusals with no model call; the writer treats user text as data; the evaluation includes a *compromised* writer to show the checks contain it |
+| Refusals and injection | Fixed-text refusals after intent extraction, with no writer call; the writer treats user text as data; the evaluation includes a *compromised* writer to show the checks contain it |
 | API failures | Named errors; the session is untouched |
 
 **A principle I reversed (D25).** Originally the writer saw no times or prices, so it could not misstate them. This produced replies like "I do not have the price" while the price was on screen (the renderer and the writer were fed from two views of the same turn). I made them read one `TurnContext` and enforced accuracy by code instead of by omission. That is the answer to "why does the writer see times now": trust moved from what the model is shown to what the model is *allowed to say*, which code can check.
