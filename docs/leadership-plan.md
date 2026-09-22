@@ -1,78 +1,93 @@
 # Leadership and coaching plan
 
-Team: two backend developers (B1, B2), one frontend/mobile developer (F), one junior AI/ML developer (J). I am the tech lead. My aim is that the team builds the system and can explain it, and that I am not the only person who can change the risky parts.
+Team: two backend developers (B1, B2), one frontend/mobile developer (F), one junior AI/ML developer (J), and me as technical lead.
+
+My goal would be to set the architecture, interfaces and quality bar, while making sure the implementation is genuinely owned by the team. I would stay closely involved in the parts where failures can look plausible while still being wrong, especially the feasibility planner and grounding checks, but I would not want those components to become dependent on me.
 
 ## My role
 
-I own the contracts, not the features: the record schema, the `TurnContext` and session-state types, the planner's interface (request, verified plan, reasons) and the definition of "grounded". I write the first version of, and review every change to, the two components where a mistake is silent and expensive: the **feasibility planner** and the **grounding checks**. I delegate everything behind those contracts. I also set the review rules and the evaluation bar below.
+I would define the main contracts early: the record schema, `TurnContext`, session-state types, the planner interface, and what we mean by a grounded response.
+
+For the planner and grounding layer, I would work closely with the developers on the first implementation and review changes until there is enough shared knowledge in the team. Everything else would have a clear owner, with me focusing on design decisions, reviews, unblockers and the evaluation standard rather than implementing every critical component myself.
 
 ## Workstreams and owners
 
-| Workstream | Owner | Notes |
-|---|---|---|
-| Content and ingestion: schema, YAML loaders, validation, provenance, freshness checks | J with B1 as reviewer | Good first work: small, testable, teaches Pydantic |
-| Routing, weather, travel-time cache and fallbacks | B1 | Interfaces defined by me |
-| Deterministic planner and proposer | B2, with me as second reviewer | The core; pairs with me at the start |
-| Orchestration, RAG, session state | B1 and B2 | After the contracts are frozen |
-| Conversation interface, API and UI | F | Works against `handle_turn` from week 2 on a stub |
-| LLM evaluation and observability | J with me | See below |
-| Documentation and decision log | Everyone; I review | One entry per decision, as in `DECISIONS.md` |
+| Workstream                                                                            | Owner                          | Notes                                                                           |
+| ------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+| Content and ingestion: schema, YAML loaders, validation, provenance, freshness checks | J, reviewed by B1              | A good first area for the junior developer because it is bounded and testable   |
+| Routing, weather, travel-time cache and fallbacks                                     | B1                             | I define the interfaces and expected failure behaviour                          |
+| Deterministic planner and proposer                                                    | B2, with me as second reviewer | We pair on the first version because this is one of the highest-risk components |
+| Orchestration, RAG and session state                                                  | B1 + B2                        | Starts once the core contracts are stable                                       |
+| Conversation interface, API and UI                                                    | F                              | Works against a stubbed `handle_turn` interface from week 2                     |
+| LLM evaluation and observability                                                      | J with me                      | Junior owns the harness; I define the evaluation criteria                       |
+| Documentation and decision log                                                        | Everyone                       | Decisions are documented as they are made rather than at the end                |
 
-## Timeline (7 weeks)
+## Timeline
 
-| Weeks | Focus | Milestone |
-|---|---|---|
-| 1-2 | Schema, content ingestion, validation; API stub; CI, test and lint setup | **M1**: schema and knowledge-base validation pass; `handle_turn` contract agreed |
-| 3-4 | Weather and routing clients with cache; planner on the frozen schema | **M2**: planner passes boundary tests (opening hours, last entry, rain, impossible windows) |
-| 5-6 | Extraction and validation, orchestration, RAG, session state, interface | **M3**: end-to-end turn loop through the CLI and UI on recorded model outputs |
-| 7 | Evaluation on the gold and held-out sets, load and rate-limit tests, security review, docs | Release candidate; go/no-go against the exit criteria |
-| 8 (buffer) | Pilot with monitoring, fixes | Limited rollout |
+| Weeks | Focus                                                                                  | Milestone                                                                                                |
+| ----- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 1–2   | Schema, ingestion, validation, API contract, CI, tests and linting                     | **M1:** schema and knowledge-base validation pass; `handle_turn` interface agreed                        |
+| 3–4   | Weather/routing clients, caching and planner                                           | **M2:** planner passes boundary cases for opening hours, last entry, weather and impossible time windows |
+| 5–6   | Extraction, orchestration, RAG, session state and UI integration                       | **M3:** complete end-to-end turn through CLI and UI using recorded model outputs                         |
+| 7     | Gold/held-out evaluation, load and rate-limit tests, security review and documentation | Release candidate and go/no-go decision                                                                  |
+| 8     | Buffer, pilot and fixes                                                                | Limited rollout                                                                                          |
 
-**Dependencies:** the schema before the planner; the routing cache before permutation search; the `TurnContext` freeze before the writer and the UI; the evaluation harness before any prompt change (so prompt changes are measured, not felt).
+The main dependencies are deliberate: the schema before the planner, routing before route optimisation, stable `TurnContext` and API contracts before UI integration, and the evaluation harness before prompt or model changes.
 
 ## Code review and testing
 
-- Every PR needs one reviewer who is not the author; planner and grounding changes need me too.
-- **Reviewers replay, not only read.** A behavioural PR includes the failing turn as a recorded test; the reviewer runs it before and after. For the model-facing parts, the PR attaches the evaluation scorecard diff.
-- A coverage gate (85% for new code) is a floor, not evidence of quality. **It does not catch** extraction drift (the small model labelling the same message differently next month), hallucinated or generic commentary, stale data, or a test that asserts nothing. Those are caught by the evaluation set and by human review, and by mutation-style checks: removing a defence must make a named case fail.
-- Data changes are reviewed like code: source and date required, load-time validation.
+Every PR needs at least one reviewer who is not the author. Planner and grounding changes initially require my review as well, but I would gradually spread that responsibility as the team becomes familiar with those areas.
 
-## LLM evaluation workstream
+For behavioural bugs, I would expect the failing example to become a regression test before the fix is merged. Reviewers should be able to replay the failure, apply the change and verify that it no longer occurs.
 
-1. **Gold set**: authored cases with expected behaviour (factual, itinerary, constraint, weather, follow-up, unsupported, adversarial), each with an automated check where one exists.
-2. **Recorded outputs**: real model outputs stored as fixtures, so tests replay the model's real mistakes offline and cost nothing. Refreshed monthly and after any model or prompt change, so that drift shows as diffs.
-3. **Independent verification**: every plan is re-checked by code that does not use the planner.
-4. **Human review**: a sampled sheet for tone, clarity and claim-level support, scored on a fixed rubric by two people.
-5. **Held-out set**: real user messages, never used for fixing backstops, to give an honest accuracy figure; the gold set is contaminated by design, since I fix what it finds.
-6. **Regression rule**: no prompt or model change merges without a scorecard, and a drop in any measure needs a written reason.
+For model-facing changes, the PR should also include the evaluation scorecard before and after the change.
+
+I would use an 85% coverage target for new code as a baseline, but not treat coverage as evidence that the system is correct. It will not catch issues such as extraction drift, stale data, unsupported commentary or weak tests. Those need dedicated evaluation cases, human review and tests where removing an important safeguard should cause a known case to fail.
+
+Data changes would be reviewed like code: source, verification date and load-time validation are required.
+
+## LLM evaluation
+
+I would maintain several complementary forms of evaluation:
+
+1. **Gold set:** authored examples covering factual questions, itinerary planning, constraints, weather, follow-ups, unsupported requests and adversarial cases, with automated checks wherever possible.
+2. **Recorded outputs:** real model responses stored as fixtures so known failures can be replayed offline. These are refreshed after important prompt/model changes and periodically to detect drift.
+3. **Independent verification:** generated plans are checked by deterministic code that is separate from the planner itself.
+4. **Human review:** a sample of responses is scored using a fixed rubric for clarity, usefulness and claim-level support.
+5. **Held-out set:** real user requests that are not repeatedly used while tuning the system, so we still have a useful measure of generalisation.
+6. **Regression rule:** prompt or model changes do not merge without an evaluation comparison, and material regressions require an explicit explanation.
 
 ## Production risks and rollout
 
-| Risk | Response |
-|---|---|
-| Provider rate limits (my prototype measured 8,000 tokens/min and about 200,000/day on the free tier, roughly 75 turns/day) | Paid tier or self-hosted models; a token budget per session; queueing with a clear "busy" message; cache extraction for identical messages; shorter prompts |
-| Prompt injection (user text, and eventually scraped content) | Code-level containment (refusals are fixed text; the writer's output is checked and can carry no unverified figure); the extraction output is schema-validated; a red-team set in the evaluation; only reviewed content in the knowledge base |
-| Stale opening hours | `last_verified` freshness alerts, official-page change detection, a live closure feed that can only remove options, and a visible "confirm on the official site" |
-| Model or provider drift | Pinned model ids, weekly evaluation run, alerting on the backstop-fired rate (a rising rate means the extractor drifted) |
-| Privacy | Session data minimal and expiring; no personal data in logs; a retention policy |
-| Cost | Measure tokens per turn per model; small model for extraction, large one only for commentary |
+| Risk                 | Response                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider rate limits | Paid tier or self-hosted option, per-session token budgets, queueing, caching repeated extraction and shorter prompts                       |
+| Prompt injection     | Schema-validated extraction, reviewed knowledge-base content, fixed refusal paths, output grounding checks and adversarial evaluation cases |
+| Stale opening hours  | `last_verified` metadata, freshness alerts, change detection on official sources and live closure information where available               |
+| Model/provider drift | Pinned model versions where possible, scheduled evaluation runs and monitoring of backstop/validation failure rates                         |
+| Privacy              | Minimal session data, short retention, redacted logs and a clear retention policy                                                           |
+| Cost                 | Track tokens and cost per turn; use smaller models for structured extraction and larger models only where they add value                    |
 
-**Rollout:** internal dogfooding, then a small percentage of users behind a flag, then general release, with dashboards on latency, error and rate-limit rates, backstop and grounding-removal rates, the share of turns ending in clarification or refusal, and user reports. A kill switch falls back to the code-rendered answer with no commentary.
+For rollout, I would start with internal dogfooding, then a limited pilot behind a feature flag, and only then move to wider release.
 
-# Coaching exercise (479 words)
+The production dashboard should cover latency, errors, rate limits, planner/grounding failures, clarification or refusal rates and user-reported issues.
 
-**The scenario:** J asks the model to build the schedule from a list of attractions; it looks convincing, but times are impossible, museums are closed, the route zigzags, stops overlap, weather is ignored.
+If model-generated commentary fails validation, the system should still be able to fall back to the verified, code-rendered answer.
 
-I would not begin by telling J the design is wrong; I would let J find out. A code review that says "do not do this" teaches a rule; a failure J reproduces teaches a reason.
+# Coaching exercise
 
-**Step 1: make the failures visible.** Together we write a checker, about thirty lines of Python, that takes any schedule and reports overlaps, arrival after closing, travel time shorter than the walking time, and total distance. We run J's prompt on ten inputs and read the report. J will see that "convincing" and "correct" are different measurements, and that only the second can be checked. Then J varies the prompt, the model and the temperature and sees that the failures move but do not disappear.
+The junior developer sends the user request and a list of attractions directly to the LLM and asks it to build the schedule. The result reads well, but some travel times are impossible, museums may be closed, stops overlap, the route moves back and forth across the city and weather is ignored.
 
-**Step 2: explain why, in plain terms.** A language model predicts plausible text. A schedule that reads well is plausible. Opening hours, travel time and ordering are arithmetic and a graph problem: there is a right answer, and being nearly right is wrong. The model has no clock and no map, and it does not notice when it is wrong. I would say it this way: the model is a strong reader and writer, and a poor calculator; use it for the first, and give the second to code.
+I would start by reproducing those failures with the developer rather than simply telling them that the design is unreliable.
 
-**Step 3: move one failure at a time into code, in pairs.** First overlaps and closing hours: a small function that checks a proposed schedule against opening periods, with a test for each failure we found. Then travel times from a routing service, not from the model. Then ordering: on a handful of stops we can search every ordering and keep the best feasible one. Then the weather rule. After each step, J reruns the checker and watches the failure count fall. J writes the code and I review, so that J owns it.
+First, we would write a small checker that takes a schedule and flags obvious problems: overlapping activities, arrival after closing, travel times shorter than the actual route time and excessive travel distance. We would run the current prompt on several examples and compare the results. That makes the key problem visible: a schedule can look convincing and still be wrong.
 
-**Step 4: give the model its proper job.** The model now understands the request ("I have five hours, I like museums, I have a child") as structured fields and writes a short explanation of a plan the code has verified. It no longer decides anything that has a right answer.
+I would then explain the design principle in practical terms. The LLM is useful for understanding the user's preferences and producing natural language, but it should not be the source of truth for constraints we can calculate or verify directly.
 
-**Step 5: J teaches it back.** I ask J to explain to me, as to a colleague, why the schedule is computed by code, and what would still go wrong (stale data, an unusual request). If J can explain the limit, J has understood the principle and not only the fix.
+We would move those responsibilities into code incrementally. Opening hours and overlaps become deterministic checks. Travel times come from a routing service. For a small number of stops we can evaluate possible orderings; for larger plans we can use an optimisation heuristic. Weather becomes another structured input to the planner.
 
-**Why this way.** It replaces a rule by evidence, keeps J's ownership of the result, and builds the habit I want in the whole team: before trusting a model's output, ask what could check it.
+After each change, the junior developer reruns the same tests and can see which class of failures has disappeared. They write the implementation, while I pair with them on the first part and review the PRs. That keeps ownership with them instead of turning the exercise into me replacing their solution.
+
+The LLM's role then becomes narrower: extract preferences such as "I have five hours", "I prefer museums" or "avoid outdoor activities if it rains", and explain a plan after it has been verified by code.
+
+Finally, I would ask the developer to explain the architecture back to me and identify what can still fail, such as stale opening hours or unusual user requests. The goal is not just to fix this itinerary example, but to build the habit of asking which parts of an LLM output can be independently checked and should therefore be checked by code.
