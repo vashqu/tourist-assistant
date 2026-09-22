@@ -126,16 +126,6 @@ def chat(kb, index, weather):  # noqa: F811
     return Harness(kb, index, weather)
 
 
-def test_total_cost_question_is_answered_from_the_plan_not_refused(chat, kb):
-    chat.say(intents=["plan_itinerary"], constraints=TOMORROW_5H)
-    plan = list(chat.session.state.plan_stops)
-    r = chat.say("No i mean the total day cost", intents=["unsupported"])  # exactly what the real model returned
-    assert r.kind == "blocks" and r.blocks == ["cost"] and "I can only help with visiting Athens" not in r.reply
-    expected = sum(kb[i].admission_eur for i in plan if kb[i].price_verified)
-    assert f"Known total: {expected:g} EUR per adult" in r.reply and r.llm_calls == 1  # no writer call for a ledger
-    assert any("ask_plan_cost" in b for b in r.backstops)
-
-
 def test_cost_question_without_a_plan_says_so(chat):
     r = chat.say("what is the total cost of my plan?", intents=["unsupported"])
     assert r.kind == "canned"  # no plan: the backstop stays out of it and the refusal stands

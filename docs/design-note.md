@@ -22,7 +22,7 @@ The editable diagram, an ownership table (what is LLM, RAG, live API, code, or "
 4. **Dispatch**: code decides and dispatches the sources the intent requires (a plan needs weather and routing); model-requested sources are telemetry and cannot trigger or suppress a tool.
 5. **Capabilities**: retrieval, weather, walking times, proposer plus planner, price ledger, notes.
 6. **One `TurnContext`**: code renders the exact content (schedule, prices, hours) from it.
-7. **Commentary** (`gpt-oss-120b`) writes two to five sentences from the same object; code checks its citations and figures.
+7. **Commentary** (`gpt-oss-120b`) writes two to five sentences from a bounded bundle derived from that context; code checks its citations and figures.
 
 **Why hybrid rather than a free agent loop (D4).** Options: (a) one agent with tools; (b) an intent router with deterministic dispatch; (c) hybrid. In (a), "this must come from a live API" depends on a small model choosing to call a tool, and the time arithmetic depends on it too. In (b) alone, free-form requests are brittle. I chose (c): the model maps language to a schema (the part it is good at) and code owns control flow. Cost: less flexibility, and code backstops for extraction errors. I wrote the loop by hand, without a framework, so every step can be explained and debugged.
 
@@ -36,8 +36,8 @@ Groq serves both models: **`gpt-oss-20b`** for extraction (a narrow structured t
 
 - **Knowledge base:** 17 places as YAML, one record per attraction: structured fields (seasonal `hours_periods`, last entry, price, accessibility, coordinates, booking) plus a prose summary, each with provenance and a verification date. Places are discrete entities and the facts that matter (hours, price) must be exact, so I keep them structured and read them by ID; prose is for retrieval and citing. Pydantic validates at load with `extra="forbid"` and cross-field rules (the seasons cover the whole year; price tier agrees with the price; a price exists exactly when it is verified).
 - **Chunking:** one document per attraction (D6). The retrieval text is name, area, tags and summary only, because the embedding model truncates at 128 tokens (D11); embedding the whole record would have cut off the tail.
-- **Embeddings and store:** local `paraphrase-multilingual-MiniLM-L12-v2` (free, multilingual for later) and Chroma with metadata filters (D3, D7). At 17 places a numpy search would do; Chroma is the option that scales.
-- **Retrieval use:** retrieval *proposes*; filters (indoor, free, accessible) are hard constraints applied in metadata; the facts shown come from the record, not from the retrieved text. Safety notes are not embedded: a condition (heat, storm) triggers a lookup.
+- **Embeddings and store:** local `paraphrase-multilingual-MiniLM-L12-v2` (free, multilingual for later) and Chroma, with hard constraints applied to validated records before vector ranking (D3, D7). At 17 places a numpy search would do; Chroma is the option that scales.
+- **Retrieval use:** retrieval *proposes*; filters (indoor, free, accessible) are hard constraints applied to validated records before vector ranking; the facts shown come from the record, not from the retrieved text. Safety notes are not embedded: a condition (heat, storm) triggers a lookup.
 - **Attribution:** each answer lists the sources of the records used; the commentary cites `[source_id]`, which code validates against the ids it was given (D8).
 
 ## 5. Live data and tools (D9, D16, D17)
@@ -79,7 +79,7 @@ State is a typed `SessionState` (window, constraints, interests, wanted types, r
 
 ## 9. Evaluation (D27)
 
-22 cases over 34 turns cover factual, recommendation, itinerary, constraint, personalisation, weather, follow-up, safety, impossible, unsupported and adversarial requests. Seventeen turns replay **real recorded model outputs**, mistakes included, through the real pipeline; every plan is re-verified by independent code that does not use the planner; tests prove the evaluation can fail (removing a defence makes named cases fail). Ten measures map to the assignment: factual correctness, groundedness, retrieval quality, feasibility, tool selection, citation correctness, personalisation, hallucination rate, latency, UX; the last needs a person, and citation support and factual wording partly do. `--live` runs a sample with the real models. Limits: small and partly authored; no held-out set; no LLM judge (token cap). Results from one live run are a sample, not a score. The unit suite has 414 tests.
+22 cases over 35 turns cover factual, recommendation, itinerary, constraint, personalisation, weather, follow-up, safety, impossible, unsupported and adversarial requests. Eighteen turns replay **real recorded model outputs**, mistakes included, through the real pipeline; every plan is re-verified by independent code that does not use the planner; tests prove the evaluation can fail (removing a defence makes named cases fail). Ten measures map to the assignment: factual correctness, groundedness, retrieval quality, feasibility, tool selection, citation correctness, personalisation, hallucination rate, latency, UX; the last needs a person, and citation support and factual wording partly do. `--live` runs a sample with the real models. Limits: small and partly authored; no held-out set; no LLM judge (token cap). Results from one live run are a sample, not a score. The unit suite has 427 tests.
 
 ## 10. Production considerations
 
@@ -87,7 +87,7 @@ State is a typed `SessionState` (window, constraints, interests, wanted types, r
 - **State:** the session is in memory; production needs a shared, expiring store. Per-destination isolation (a repository, index and forecast point per city) is required before adding a second city.
 - **Data freshness:** hours are static. I would add freshness alerts on `last_verified`, official-page change detection, and a closure feed that can only remove options. The incident write-up ([`incident-response.md`](incident-response.md)) covers the museum-closed scenario.
 - **Observability:** today a JSONL per turn. I would add the writer input and output, record versions, real-versus-fallback flags and a trace id, with alerts on backstop rate (extractor drift), grounding-removal rate and clarification rate.
-- **Security and privacy:** validated structured output; code-level containment; only reviewed content in the knowledge base; minimal, expiring session data; no personal data in logs; the hardening pass above.
+- **Security and privacy:** validated structured output; code-level containment; only reviewed content in the knowledge base; minimal, expiring session data. The prototype's opt-in local JSONL contains raw messages and replies; production requires redaction, access controls and retention limits.
 - **Rollout:** dogfood, a small share behind a flag, then general release, with a kill switch that falls back to the code-rendered answer with no commentary. Team plan: [`leadership-plan.md`](leadership-plan.md).
 
 ## 11. Limitations and next steps

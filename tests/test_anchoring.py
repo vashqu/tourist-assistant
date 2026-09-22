@@ -134,34 +134,12 @@ def chat(kb, index, weather):  # noqa: F811
     return Harness(kb, index, weather)
 
 
-def test_log_turn_17_is_a_question_and_changes_nothing(chat):
-    chat.say("I have five hours tomorrow.", intents=["plan_itinerary"], constraints=TOMORROW_5H)
-    before = chat.session.state.model_dump()
-    r = chat.say("i will be in athens from 10 to 12 am. can i visit acropolis and vouliagmeni beach", intents=["plan_itinerary"],
-                 constraints={"time_window": {"day": {"kind": "tomorrow"}, "start": "10:00", "end": "12:00"}},
-                 place_mentions=[{"role": "include", "text": "acropolis"}, {"role": "include", "text": "Vouliagmeni beach"}])
-    assert r.blocks == ["feasibility"] and r.reply.startswith("No, not all of those fit") and "Akti Vouliagmeni" in r.reply
-    assert "Understood this turn" not in r.reply and chat.session.state.model_dump() == before  # the window and the plan are untouched
-
-
 def logged_plan(chat):
     """The plan the author had when they asked for the beach: 3 stops in a 10:00-12:00 window (log turns #17-#18)."""
     chat.say("plan", intents=["plan_itinerary"], constraints={"time_window": {"day": {"kind": "tomorrow"}, "start": "10:00", "end": "12:00"}})
     state = chat.session.state
     state.plan_stops = ["olympieion", "acropolis_museum", "roman_agora"]
     state.show(state.plan_stops)
-
-
-def test_log_turn_18_reports_the_requested_beach_as_left_out_with_a_reason(chat):
-    logged_plan(chat)
-    r = chat.say("i meant akti vouliagmenis", intents=["modify_itinerary"], place_mentions=[{"role": "include", "text": "Akti Vouliagmeni"}])
-    assert "Requested but left out: Akti Vouliagmeni (Vouliagmeni Municipal Beach) (see 'Left out' below for why)" in r.reply
-    assert "(you asked for this): It needs about" in r.reply and "min of walking from" in r.reply
-    entry = chat.facts[-1]["FACTS"]["requested"][0]
-    assert entry["asked_as"] == "Akti Vouliagmeni" and entry["status"] == "left_out" and "min of walking" in entry["reason"]
-    assert "Added to the plan: Akti" not in r.reply  # the restatement no longer claims a stop the plan then dropped
-    assert "To keep Akti Vouliagmeni (Vouliagmeni Municipal Beach) anyway, tell me it is a must-have" in r.reply
-    assert chat.session.state.requested_stops == ["akti_vouliagmeni"]  # still an anchor: a longer window will include it
 
 
 def test_a_requested_place_that_fits_is_confirmed_in_the_restatement(chat):

@@ -53,13 +53,15 @@ def build_index(kb: dict[str, Attraction]) -> int:
     return len(records)
 
 
-def retrieve(query: str, k: int = 3, where: dict | None = None) -> list[dict]:
-    """Top-k attractions: [{"id", "source_id", "distance"}], closest first. `where` is a Chroma metadata
-    filter, e.g. {"$and": [{"price_tier": "free"}, {"type": "viewpoint"}]}, built by code from the
-    validated extraction, never by the LLM. The query is embedded here with our own model
-    (never pass query_texts: Chroma would silently use its default embedder)."""
+def retrieve(query: str, k: int = 3) -> list[dict]:
+    """Top-k attractions: [{"id", "source_id", "distance"}], closest first.
+
+    Hard constraints are applied to validated records before ranking, not duplicated as vector-store filters.
+    The query is embedded here with our own model (never pass query_texts: Chroma would silently use its
+    default embedder).
+    """
     res = _collection().query(
-        query_embeddings=_model().encode([query]).tolist(), n_results=k, where=where
+        query_embeddings=_model().encode([query]).tolist(), n_results=k
     )
     return [
         {"id": i, "source_id": m["source_id"], "distance": round(d, 3)}

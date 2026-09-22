@@ -1,6 +1,6 @@
 # Evaluation
 
-Assignment section 07 asks for ~15-20 representative requests and an explanation of how each quality dimension is measured, what can be automated and what needs a human. `evals/cases.json` holds **22 cases (34 turns)**; `evals/run_evals.py` runs them.
+Assignment section 07 asks for ~15-20 representative requests and an explanation of how each quality dimension is measured, what can be automated and what needs a human. `evals/cases.json` holds **22 cases (35 turns)**; `evals/run_evals.py` runs them.
 
 ```bash
 uv run python -m evals.run_evals                     # offline replay: no network, no tokens, ~10 s
@@ -11,7 +11,7 @@ uv run pytest tests/test_evals.py                    # the dataset runs in CI, a
 
 ## What a case is
 
-Each turn stores the **extraction the language model produced** for that message and replays it through the real pipeline (knowledge base, retrieval, backstops, state, proposer, planner, weather fixture, routing cache, rendering). 17 of 34 turns are `recorded` (real `gpt-oss-20b` output, **including its mistakes**, e.g. labelling a cost question `unsupported`); the others are `authored` (the shape the model is expected to produce). Expectations are declarative checks (`expect`), plus an `expected_behavior` in words, the assignment reference, the measures the case contributes to, and human-review questions where a person is needed.
+Each turn stores the **extraction the language model produced** for that message and replays it through the real pipeline (knowledge base, retrieval, backstops, state, proposer, planner, weather fixture, routing cache, rendering). 18 of 35 turns are `recorded` (real `gpt-oss-20b` output, **including its mistakes**, e.g. labelling a cost question `unsupported`); the others are `authored` (the shape the model is expected to produce). Expectations are declarative checks (`expect`), plus an `expected_behavior` in words, the assignment reference, the measures the case contributes to, and human-review questions where a person is needed.
 
 | Category | Cases | Notes |
 |---|---|---|
@@ -34,7 +34,7 @@ Each turn stores the **extraction the language model produced** for that message
 | Groundedness | Every time, price and duration in the commentary must appear in what the user was shown (sentences that add one are removed and counted); the writer's prompt is checked to equal the screen; every citation must be an id the writer was given. | yes |
 | Retrieval quality | Filtered suggestions must return exactly the expected places (the knowledge base is small, so exact sets); plans must contain the wanted kinds. Recall/precision at scale needs a larger set. | yes (small KB) |
 | Itinerary feasibility | Every plan is re-verified **without the planner**: inside the window, arrival not before the previous stop plus the routed walking time, within opening hours and last entry, no outdoor stop in forecast rain, no duplicates. | yes |
-| Tool selection | Intents after the backstops, and the data sources dispatched (required by intent, plus anything extra the model asked for). In `--live`, also whether the raw model intents differ from the final ones, which measures how often code had to correct the model. | yes |
+| Tool selection | Intents after the backstops and the code-required data sources dispatched. Model-requested missing/extra sources remain telemetry and never control dispatch. In `--live`, raw model intents are also compared with the final ones. | yes |
 | Citation correctness | Cited ids must be valid; invented ids must be removed and reported. Whether a cited source really supports the claim next to it needs a person (or an LLM judge, see below). | partly |
 | Personalisation | Constraints land in the session state and in the plan (types, children, mobility, interests); a change preserves the rest of the plan in order; a one-off replacement does not become a standing preference. | yes |
 | Hallucination rate | Refusals and clarifications instead of invention (unknown or ambiguous places, other cities, injected instructions); injected writer output is removed. In `--live`, commentary that denies knowledge of facts shown on screen is flagged. | partly |

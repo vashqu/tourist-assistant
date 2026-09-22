@@ -17,7 +17,7 @@ from evals.harness import Env, load_dataset, run_dataset
 
 METRICS = [
     ("factual_correctness", "Factual correctness", "prices, hours and dates are rendered by code from validated records and checked for presence; wording of commentary: human", "partly"),
-    ("groundedness", "Groundedness", "every time/price/duration in commentary must be on screen; every citation must be an id given to the writer; screen == writer prompt", "yes"),
+    ("groundedness", "Groundedness", "recognised numeric times/prices/durations must be provided; citations must be allowed ids; screen and writer bundle share one TurnContext", "yes"),
     ("retrieval_quality", "Retrieval quality", "filtered suggestions return exactly the expected places; plans contain the wanted kinds (small KB, so exact sets)", "yes"),
     ("itinerary_feasibility", "Itinerary feasibility", "every plan is re-verified independently: window, walking gaps, opening hours and last entry, no outdoor stop in forecast rain", "yes"),
     ("tool_selection", "Tool selection", "intents after backstops and the sources dispatched; in --live also the raw model intents", "yes"),

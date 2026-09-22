@@ -15,7 +15,7 @@ flowchart TB
         state["3. Session state<br/>deltas merged by code<br/>place and time resolution"]:::code
         ask{{"ambiguous or<br/>unknown place?"}}:::code
         disp["4. Dispatch by intent<br/>code-derived required sources"]:::code
-        ctx["5. TurnContext<br/>ONE object for the screen AND the writer"]:::code
+        ctx["5. TurnContext<br/>one source for screen + writer bundle"]:::code
     end
 
     subgraph CAP["capabilities (deterministic)"]
@@ -124,5 +124,5 @@ Take "I do not want the museum." with a plan already on screen.
 3. **Merge.** Code updates the session state: adds the exclusion, removes only the museum from the plan, and opens a slot. Anything it cannot resolve safely (an ambiguous or unknown place) becomes a question, and the turn stops there.
 4. **Dispatch.** The intent requires the planner, routing and the forecast. Code dispatches that required set; the model's own list is retained only to measure missing and extra tool requests.
 5. **Capabilities.** The proposer ranks candidates for the slot (hard filters first: exclusions, price, children, accessibility), and the planner verifies each one against opening hours, walking time and the forecast before accepting it.
-6. **Render and comment.** The `TurnContext` is built once. The timetable, notes and sources are printed by code; the writer receives the same object and adds two to five sentences.
+6. **Render and comment.** The `TurnContext` is built once. Code renders the timetable, notes and sources from it and derives a bounded `SHOWN_TO_USER` + `FACTS` bundle for the writer, which adds two to five sentences.
 7. **Check.** Citation ids are normalised and validated; a sentence containing a recognised numeric time or price that is not on screen is removed. Stateful replies start with a restatement of what was understood, so a misunderstanding is visible and correctable.

@@ -162,20 +162,6 @@ def conditions_between(snapshot: WeatherSnapshot, start: datetime, end: datetime
     return flags
 
 
-def dry_windows(snapshot: WeatherSnapshot, start: datetime, end: datetime, t: WeatherThresholds) -> list[tuple[datetime, datetime]]:
-    """Contiguous stretches inside [start, end) with no rain or storm, for placing outdoor activities."""
-    windows: list[tuple[datetime, datetime]] = []
-    for hour in _hours_overlapping(snapshot, start, end):
-        if "rain" in hour_conditions(hour, t):
-            continue
-        s, e = max(hour.time, start), min(hour.time + timedelta(hours=1), end)
-        if windows and windows[-1][1] == s:
-            windows[-1] = (windows[-1][0], e)
-        else:
-            windows.append((s, e))
-    return windows
-
-
 def sunrise_sunset(snapshot: WeatherSnapshot, day: date) -> tuple[datetime, datetime]:
     """Used for hours_type == 'sunrise_sunset' sites such as the National Garden."""
     for d in snapshot.days:

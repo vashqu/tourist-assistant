@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from tourist.kb import load_notes, notes_for
-from tourist.weather import (WeatherUnavailable, conditions_between, dry_windows, fetch_snapshot, hour_conditions,
-                             is_fresh, load_thresholds, parse_open_meteo, sunrise_sunset)
+from tourist.weather import (WeatherUnavailable, conditions_between, fetch_snapshot, hour_conditions, is_fresh,
+                             load_thresholds, parse_open_meteo, sunrise_sunset)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo_2026-09-21.json"  # recorded real response
 FETCHED = datetime(2026, 9, 21, 12, 0)
@@ -43,24 +43,11 @@ def test_rain_uses_probability_and_amount(snap, thresholds):
     assert {"rain", "storm"} <= hour_conditions(hour[dt("22", "18:00")], thresholds)  # thunderstorm code
 
 
-def test_dry_window_before_afternoon_rain(snap, thresholds):
-    assert dry_windows(snap, dt("22", "08:00"), dt("22", "20:00"), thresholds) == [(dt("22", "08:00"), dt("22", "15:00"))]
-
-
-def test_dry_day_is_one_window(snap, thresholds):
-    assert dry_windows(snap, dt("21", "09:00"), dt("21", "18:00"), thresholds) == [(dt("21", "09:00"), dt("21", "18:00"))]
-
-
-def test_window_is_clipped_to_the_requested_range(snap, thresholds):
-    assert dry_windows(snap, dt("22", "09:30"), dt("22", "14:15"), thresholds) == [(dt("22", "09:30"), dt("22", "14:15"))]
-
-
 def test_thresholds_come_from_config_and_change_the_result(snap, thresholds):
     stricter = thresholds.model_copy(update={"rain_min_mm": 0.05})  # 13:00 (43%, 0.1 mm) now counts as rain
-    assert dry_windows(snap, dt("22", "08:00"), dt("22", "20:00"), stricter) == [
-        (dt("22", "08:00"), dt("22", "13:00")),
-        (dt("22", "14:00"), dt("22", "15:00")),  # 14:00 stays dry: 38% is below the 40% probability threshold
-    ]
+    hour = {h.time: h for h in snap.hours}
+    assert "rain" in hour_conditions(hour[dt("22", "13:00")], stricter)
+    assert "rain" not in hour_conditions(hour[dt("22", "14:00")], stricter)  # 38% is below the probability threshold
     hot = thresholds.model_copy(update={"hot_apparent_c": 30})
     assert "heat" in conditions_between(snap, dt("21", "12:00"), dt("21", "15:00"), hot)
     assert "heat" not in conditions_between(snap, dt("21", "12:00"), dt("21", "15:00"), thresholds)
@@ -78,9 +65,9 @@ def test_sunrise_sunset_for_sunrise_sunset_sites(snap):
 
 def test_forecast_gaps_raise_instead_of_assuming_dry(snap, thresholds):
     with pytest.raises(WeatherUnavailable):
-        dry_windows(snap, dt("30", "09:00"), dt("30", "12:00"), thresholds)  # beyond the fetched days
+        conditions_between(snap, dt("30", "09:00"), dt("30", "12:00"), thresholds)  # beyond the fetched days
     with pytest.raises(WeatherUnavailable):
-        dry_windows(snap, dt("24", "20:00"), dt("25", "02:00"), thresholds)  # window runs past the forecast
+        conditions_between(snap, dt("24", "20:00"), dt("25", "02:00"), thresholds)  # window runs past the forecast
     with pytest.raises(WeatherUnavailable):
         sunrise_sunset(snap, date(2026, 10, 30))
 

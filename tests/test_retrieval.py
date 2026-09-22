@@ -13,22 +13,6 @@ def index(tmp_path_factory):
         yield
 
 
-def test_metadata_filter_fixes_free_viewpoint_query(index):
-    where = {"$and": [{"price_tier": "free"}, {"type": "viewpoint"}]}
-    ids = {r["id"] for r in retrieval.retrieve("free viewpoint of the Acropolis", k=5, where=where)}
-    assert ids == {"philopappos_hill", "lycabettus_hill"}  # not the paid Acropolis or its museum
-
-
-def test_setting_filter_returns_only_indoor(index):
-    kb = load_attractions()
-    ids = [r["id"] for r in retrieval.retrieve("what to do on a rainy day", k=5, where={"setting": "indoor"})]
-    assert ids and all(kb[i].setting == "indoor" for i in ids)
-
-
-def test_filter_matching_nothing_returns_empty_list(index):
-    assert retrieval.retrieve("anything", k=3, where={"$and": [{"type": "beach"}, {"price_tier": "high"}]}) == []
-
-
 def test_notes_are_not_in_the_vector_index(index):
     ids = {r["id"] for r in retrieval.retrieve("very hot day heatstroke", k=20)}
     assert "heat_safety" not in ids

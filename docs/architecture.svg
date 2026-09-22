@@ -30,7 +30,7 @@
 <text x="460.0" y="387" text-anchor="middle" font-size="12" fill="#333">code-derived required sources</text>
 <text x="460.0" y="403" text-anchor="middle" font-size="12" fill="#333">missing_from_llm is logged as an error</text>
 <rect x="290" y="425" width="340" height="146" rx="9" fill="#dce9fb" stroke="#2f6fbd" stroke-width="2"/>
-<text x="460.0" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">5. Blocks build ONE TurnContext</text>
+<text x="460.0" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">5. TurnContext is the single source</text>
 <text x="460.0" y="467" text-anchor="middle" font-size="12" fill="#333">receives the results of the capabilities.</text>
 <text x="460.0" y="483" text-anchor="middle" font-size="12" fill="#333">The reply the user reads AND the prompt the</text>
 <text x="460.0" y="499" text-anchor="middle" font-size="12" fill="#333">writer gets are both serialised from it,</text>

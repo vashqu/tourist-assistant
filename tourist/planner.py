@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from tourist.models import WEEKDAYS, Attraction
 from tourist.travel import TravelTimes
 from tourist.weather import (WeatherSnapshot, WeatherThresholds, WeatherUnavailable, conditions_between,
-                             fetch_snapshot, load_thresholds, sunrise_sunset)
+                             load_thresholds, sunrise_sunset)
 
 MAX_STOPS = 8  # depth-first search stays instant at this size
 MAX_WAIT_MINUTES = 60  # RULE 1: waiting for a site to open is fine up to this long; more makes the slot infeasible
@@ -367,31 +367,3 @@ def plan(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes,
         why = _place(kb[sid], ctx.window_start, kb[sid].visit_minutes.min, ctx)
         drop(sid, why if isinstance(why, str) else "it could not be fitted into your time window and opening hours")
     return _build(ctx, [], dropped, ["None of the requested places can be visited in this window."])
-
-
-def plan_live(req: PlanRequest, kb: dict[str, Attraction], travel: TravelTimes, fetch=fetch_snapshot) -> Itinerary:
-    """Plan with the live forecast. If the forecast cannot be fetched or validated the plan is still produced,
-    flagged weather_status == 'unverified' with the reason: it never crashes and never assumes clear skies."""
-    try:
-        snapshot, reason = fetch(), None
-    except WeatherUnavailable as e:
-        snapshot, reason = None, str(e)
-    itinerary = plan(req, kb, travel, snapshot)
-    if reason:
-        itinerary.notes.insert(0, f"The live forecast could not be used ({reason}).")
-    return itinerary
-
-
-def format_itinerary(it: Itinerary) -> str:
-    lines, prev_end = [], None
-    for a in it.activities:
-        if a.travel_minutes and prev_end:
-            lines.append(f"{prev_end:%H:%M}-{a.arrive:%H:%M} Walk to {a.name} ({a.travel_minutes} min{', estimate' if a.travel_estimated else ''})")
-        if a.wait_minutes:
-            lines.append(f"{a.arrive:%H:%M}-{a.start:%H:%M} Wait for {a.name} to open")
-        lines.append(f"{a.start:%H:%M}-{a.end:%H:%M} {a.name} ({a.setting})")
-        lines += [f"    note: {n}" for n in a.notes]
-        prev_end = a.end
-    lines += [f"dropped: {d.name}: {d.reason}" for d in it.dropped]
-    lines += [f"note: {n}" for n in it.notes]
-    return "\n".join(lines)

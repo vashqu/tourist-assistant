@@ -79,9 +79,11 @@ def test_debug_toggle_shows_the_technical_details(chat):
 
 
 def test_debug_flag_and_missing_sources_are_reported(chat):
-    chat.script.append({"intents": ["plan_itinerary"], "constraints": TOMORROW_5H, "data_sources": ["knowledge_base"]})
+    chat.script.append({"intents": ["plan_itinerary"], "constraints": TOMORROW_5H,
+                        "data_sources": ["knowledge_base", "safety_notes"]})
     io = session(chat, "plan", debug=True)
     assert "missing_from_llm=['planner', 'routing', 'weather']" in io.text
+    assert "extra_from_llm=['safety_notes']" in io.text
 
 
 def test_an_unexpected_error_does_not_end_the_session(chat, monkeypatch):
@@ -108,6 +110,22 @@ def test_log_records_every_turn_as_json_lines(chat, tmp_path):
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     assert [r["kind"] for r in rows] == ["blocks", "canned"] and rows[0]["message"] == "I have five hours tomorrow."
     assert rows[0]["extraction"]["intents"] == ["plan_itinerary"] and "Your plan for" in rows[0]["reply"] and rows[1]["model_calls"] == 1
+    assert rows[0]["time"] == NOW.isoformat(timespec="seconds")
+    assert rows[0]["required_sources"] == rows[0]["final_sources"] == ["knowledge_base", "planner", "routing", "weather"]
+    assert rows[0]["requested_sources"] == [] and rows[0]["missing_sources"] == rows[0]["required_sources"] and rows[0]["extra_sources"] == []
+
+
+def test_log_records_an_unexpected_turn_error(chat, tmp_path, monkeypatch):
+    import tourist.cli as cli
+
+    def fail(*args):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(cli, "handle_turn", fail)
+    log = tmp_path / "errors.jsonl"
+    session(chat, "bad turn", log_path=log)
+    row = json.loads(log.read_text())
+    assert row["kind"] == "error" and row["error"] == "ValueError: boom" and row["message"] == "bad turn"
 
 
 def test_format_debug_lists_backstops_and_citations(chat):

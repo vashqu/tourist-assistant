@@ -19,7 +19,7 @@ from tourist.state import Clarification, SessionState, Slot, resolve_window, to_
 from tourist.travel import TravelTimes
 from tourist.weather import WeatherSnapshot, WeatherThresholds
 
-Retriever = Callable[[str, int, dict | None], list[dict]]  # (query, k, where) -> [{"id", "distance", ...}]
+Retriever = Callable[[str, int], list[dict]]  # (query, k) -> [{"id", "distance", ...}]
 TIER = {"free": 0, "low": 1, "medium": 2, "high": 3}
 INTEREST_WEIGHT = 0.7  # share of the score that comes from interest similarity, when the user gave interests
 TRAVEL_PENALTY_PER_HOUR = 0.5  # score lost per hour of walking from the nearest chosen stop (capped at one hour)
@@ -127,7 +127,7 @@ def _scores(state: SessionState, pool: list[Attraction], retriever: Retriever | 
     if not terms or retriever is None:
         return importance
     try:
-        found = {r["id"]: 1 - r["distance"] for r in retriever(terms, len(pool) + 50, None)}
+        found = {r["id"]: 1 - r["distance"] for r in retriever(terms, len(pool) + 50)}
     except Exception as e:  # ranking must not take the whole plan down
         notes.append(f"Interest matching was unavailable ({type(e).__name__}), so places were ranked by importance only.")
         return importance

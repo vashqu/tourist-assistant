@@ -31,7 +31,8 @@ def format_debug(result: TurnResult, seconds: float) -> str:
         lines.append(f"  [debug] extraction: {result.extraction.model_dump_json(exclude_defaults=True)}")
     if result.sources is not None:
         s = result.sources
-        lines.append(f"  [debug] sources: required={s.required} requested={s.requested} final={s.final} missing_from_llm={s.missing_from_llm}")
+        lines.append(f"  [debug] sources: required={s.required} requested={s.requested} final={s.final} "
+                     f"missing_from_llm={s.missing_from_llm} extra_from_llm={s.extra_from_llm}")
     if result.error:
         lines.append(f"  [debug] error: {result.error}")
     if result.backstops:
@@ -41,12 +42,15 @@ def format_debug(result: TurnResult, seconds: float) -> str:
     return "\n".join(lines)
 
 
-def log_turn(path: Path, message: str, result: TurnResult, seconds: float) -> None:
-    record = {"time": datetime.now().isoformat(timespec="seconds"), "message": message, "reply": result.reply, "kind": result.kind,
+def log_turn(path: Path, message: str, result: TurnResult, seconds: float, occurred_at: datetime) -> None:
+    sources = result.sources
+    record = {"time": occurred_at.isoformat(timespec="seconds"), "message": message, "reply": result.reply, "kind": result.kind,
               "blocks": result.blocks, "model_calls": result.llm_calls, "seconds": round(seconds, 2), "backstops": result.backstops,
               "invalid_citations": result.invalid_citations, "error": result.error, "clarifications": [c.kind for c in result.clarifications],
               "extraction": result.extraction.model_dump(exclude_defaults=True) if result.extraction else None,
-              "missing_sources": result.sources.missing_from_llm if result.sources else None}
+              "required_sources": sources.required if sources else None, "requested_sources": sources.requested if sources else None,
+              "final_sources": sources.final if sources else None, "missing_sources": sources.missing_from_llm if sources else None,
+              "extra_sources": sources.extra_from_llm if sources else None}
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -89,16 +93,20 @@ def run(deps: Deps, read: Callable[[str], str] = input, write: Callable[[str], N
         try:
             result = handle_turn(session, line, deps)
         except Exception as e:  # one bad turn must not end the session
-            write(f"Something went wrong on that turn ({type(e).__name__}: {e}). Your session is unchanged; try again or rephrase.")
+            reply = f"Something went wrong on that turn ({type(e).__name__}: {e}). Your session is unchanged; try again or rephrase."
+            write(reply)
             if debug:
                 write(traceback.format_exc())
+            if log_path:
+                log_turn(log_path, line, TurnResult(reply, "error", error=f"{type(e).__name__}: {str(e)[:300]}"),
+                         time.time() - started, deps.now())
             continue
         seconds = time.time() - started
         write("\n" + result.reply)
         if debug:
             write(format_debug(result, seconds))
         if log_path:
-            log_turn(log_path, line, result, seconds)
+            log_turn(log_path, line, result, seconds, deps.now())
 
 
 def build_deps(now: Callable[[], datetime]) -> Deps:

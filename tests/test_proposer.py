@@ -7,7 +7,6 @@ import pytest
 
 from tourist import retrieval
 from tourist.kb import load_attractions
-from tourist.planner import format_itinerary
 from tourist.proposer import _eligible, _why, apply_proposal, build_plan, propose
 from tourist.state import SessionState, Slot, Window
 from tourist.travel import get_travel_times
@@ -331,7 +330,7 @@ def test_the_other_stops_are_not_restricted_to_the_wanted_types(kb, tt, index, w
 def test_type_words_never_enter_the_retrieval_query_of_a_plan(kb, tt):
     queries = []
 
-    def spy(terms, k, where):
+    def spy(terms, k):
         queries.append(terms)
         return []
     propose(state(minutes=300, wanted_types=["monument", "food"]), kb, spy, tt, 300)

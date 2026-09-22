@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from tourist.kb import load_attractions
-from tourist.planner import MAX_STOPS, PlanRequest, opening_intervals, plan, plan_live
+from tourist.planner import MAX_STOPS, PlanRequest, opening_intervals, plan
 from tourist.travel import get_travel_times
-from tourist.weather import WeatherUnavailable, conditions_between, load_thresholds, parse_open_meteo
+from tourist.weather import conditions_between, load_thresholds, parse_open_meteo
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo_2026-09-21.json"
 TUESDAY = date(2026, 9, 22)  # fixture: dry until 15:00, then rain with a thunderstorm around 18:00
@@ -182,20 +182,6 @@ def test_indoor_stops_ignore_rain_completely(run):
 def test_mixed_stops_are_kept_in_rain_with_a_warning(run):
     it = run(start=hm(16), end=hm(18), stops=["central_market"])  # mixed: never blocked, but warned
     assert it.feasible and any("Partly outdoors" in n for n in it.activities[0].notes)
-
-
-def test_forecast_failure_still_gives_a_plan_flagged_unverified(kb, tt):
-    def broken():
-        raise WeatherUnavailable("Open-Meteo request failed: timeout")
-    it = plan_live(PlanRequest(day=TUESDAY, start=hm(9), end=hm(15), stops=["ancient_agora", "philopappos_hill"]), kb, tt, fetch=broken)
-    assert it.feasible and it.weather_status == "unverified" and it.dropped == []
-    assert "could not be used" in it.notes[0] and "timeout" in it.notes[0]  # says why, never assumes it is dry
-
-
-def test_live_forecast_is_used_when_available(kb, tt, weather):
-    it = plan_live(PlanRequest(day=TUESDAY, start=hm(15, 30), end=hm(18, 30), stops=["ancient_agora", "acropolis_museum"]),
-                   kb, tt, fetch=lambda: weather)
-    assert it.weather_status == "checked" and [d.id for d in it.dropped] == ["ancient_agora"]
 
 
 def test_partially_covered_forecast_is_reported_as_partial(kb, tt, weather):
