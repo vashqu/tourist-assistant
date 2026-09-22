@@ -1,60 +1,115 @@
 # Production incident exercise
 
-**Report:** "The assistant told me to visit a museum at 18:00, but when I arrived it had already closed."
+**Report:** “The assistant told me to visit a museum at 18:00, but when I arrived it had already closed.”
 
-I treat this as a question of *which layer produced the 18:00*. My architecture makes that answerable, because a time in a plan can only come from one place: the planner, using an opening-hours record, a routed walking time and a start time. The language model never chooses a time. So the investigation is a search for the first layer whose output disagrees with reality.
+I would start by tracing where the 18:00 recommendation came from. In this architecture, the LLM should not be deciding visit times itself: the schedule should come from the planner using opening hours, travel time and the user's available window. So the investigation is really about finding the first point where the system's state stopped matching reality.
 
-## 1. Preserve and triage (first 15 minutes)
+## 1. Triage and preserve the incident
 
-- Get the report's facts: which museum, which date and local time of the conversation, what the user saw (a plan? an answer to "is it open?"), and a screenshot or the transcript.
-- Classify severity. One wrong opening time on a stale record is high (it wastes a visitor's day); a systematic pattern, for example every museum in a season, is an incident.
-- Check whether the same record has produced other plans today (search the turn logs for the place id).
+First I would collect enough information to reproduce the exact case:
 
-## 2. Evidence to pull
+* which museum was involved;
+* the date of the visit and the user's local time;
+* the original user request and assistant response;
+* whether 18:00 appeared in the structured itinerary or only in generated commentary;
+* the session or trace ID;
+* a screenshot or transcript if available.
 
-For that session I want, per turn: the user message, the raw extraction from the small model, the backstops that fired, the merged session state, the sources dispatched, the `TurnContext` (what was on screen and what the writer was given), the planner's output, the commentary before and after the checks, the model calls with latency, and errors.
+I would also check whether the same museum record was used in other recent plans. If several users were given the same incorrect opening time, I would treat it as a broader production issue and mitigate it immediately rather than waiting for the full investigation.
 
-**What I have today:** `--log` writes one JSON line per turn with the extraction, intents, sources and blocks. **What I would add before production:** the writer input and its raw output (I reconstructed them by replay during D24 because they were not logged), the record version (the file's git hash) and the `last_verified` date of every place used, whether weather and routing were real or fallback, and a trace id shared across the model calls of a turn. This is a real gap and I would fix it first.
+## 2. Inspect the trace
 
-## 3. Localise the fault: one question per layer
+For the affected turn I would want to see the full path from input to response:
 
-I go in the order in which errors are cheapest to rule out.
+* user message;
+* structured extraction from the model;
+* merged session state;
+* resolved place and date;
+* retrieved sources;
+* `TurnContext`;
+* opening-hours record used by the planner;
+* weather and routing results;
+* planner input and output;
+* LLM input and raw output;
+* grounding or backstop checks;
+* final response shown to the user;
+* model/tool errors and latency.
 
-| # | Question | How I check | If yes, the fault is in |
-|---|---|---|---|
-| 1 | Was the time on screen produced by the planner, or only in the commentary? | Compare the schedule block with the raw and the checked commentary. `check_numbers` removes a time that is not on screen, so a stray time in the commentary means the check failed or was bypassed. | LLM output, then the grounding check |
-| 2 | Was the museum's record right? | Read the YAML for that date: `hours_periods` for the season, `closed_dates`, last entry, its `last_verified` and source. Compare with the official page today. | **Stale or wrong source data** |
-| 3 | Was the right record used? | Check the place resolution in the trace: exact alias, subset, typo tolerance. A wrong match (a different museum) would give another museum's hours. | Place resolution |
-| 4 | Was the date or time zone wrong? | Compare the resolved date and "now" with the user's local time; check the season switch and the closing-time boundary (18:00 as start versus end of visit). | Application logic (dates) |
-| 5 | Did the planner apply the hours correctly? | Re-verify the plan with the independent checker used by the evaluation, which does not use the planner. If the checker disagrees, the planner is at fault; if it agrees, the data are. | Planner |
-| 6 | Was it a special closure the data cannot know? | Museum announcements, strikes, holidays. The record says "special closures possible", but does not know about them. | Missing live source (a known limitation) |
-| 7 | Did the user ask something the system answered without a check? | For "is it open at 18:00?" the answer is a code-rendered line from the record; confirm it was rendered, not written. | Orchestration and rendering |
-| 8 | Did retrieval or the extraction matter? | Retrieval only proposes candidates and never supplies hours, so it can only be the cause if it selected the wrong place (see 3). The extraction can only matter through the date or place it captured. | Extraction / retrieval |
+The important requirement is that these events share a trace ID so the user-facing answer can be followed across the whole system.
 
-The independent checker in step 5 is what separates "the planner is wrong" from "the planner is right about a wrong record", and I built it for the evaluation for exactly this reason.
+The current prototype already logs one JSON record per turn with extraction, intents, sources and response blocks. Before production, I would extend this to include the raw writer input/output, the version of every place record used, its `last_verified` timestamp, whether routing/weather came from a live source or a fallback, and enough information to replay external calls. Without that, historical incidents are much harder to reproduce exactly.
 
-## 4. Reproduce locally
+## 3. Find the first incorrect layer
 
-The regression path runs offline once the incident inputs have been captured. I would replay the logged extraction through the real pipeline with the matching recorded forecast fixture, cached walking times and fixed application clock. This is the same mechanism the evaluation uses, so it needs no tokens or network and is deterministic for those captured inputs. Today's CLI log does not store the forecast payload or data version, so an exact production replay remains a stated observability gap (section 2). If the reconstruction reproduces, I turn it into a failing evaluation case before fixing it; if it does not, the missing input or version difference is itself the first finding.
+I would work backward from the final response rather than assuming the LLM caused the problem.
+
+| Layer                      | What I would check                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Final response             | Did 18:00 appear in the verified itinerary, or did the LLM introduce it only in commentary?                                                   |
+| Source data                | Did our museum record say it was open at 18:00 on that date? Check seasonal hours, closed dates, last entry, source and `last_verified`.      |
+| Retrieval/place resolution | Did we resolve the correct museum, or accidentally attach the hours of another similarly named place?                                         |
+| External API               | If hours came from an API, what exact response did it return? Was the response cached or stale?                                               |
+| Tool selection             | Did the system actually call the opening-hours/routing tools, or answer without them?                                                         |
+| Date/time handling         | Was the correct date, timezone and seasonal period used? Was 18:00 interpreted as arrival time when it should have been the end of the visit? |
+| Planner logic              | Given the correct opening hours, did the planner incorrectly allow the visit?                                                                 |
+| Context construction       | Were the correct hours and planner result actually passed to the final model?                                                                 |
+| Prompt / LLM               | Did the model alter or invent a time that was not present in the verified plan?                                                               |
+| Output validation          | If it did, why did the grounding check not reject it?                                                                                         |
+
+The key is to identify the **first incorrect state**, not simply the component where the error became visible.
+
+For example, if the source record says the museum closes at 17:00 but the planner schedules it at 18:00, the planner is wrong. If the record itself says 19:00 while the official source says 17:00, the planner may have behaved correctly using stale data.
+
+I would also run the plan through the independent feasibility checker used during evaluation. That gives me a useful separation between “the planner produced an invalid schedule” and “the planner produced a valid schedule from incorrect inputs.”
+
+## 4. Reproduce the issue
+
+Once I have the incident data, I would replay the request using the same:
+
+* application version;
+* place-data version;
+* extracted request;
+* fixed application clock and timezone;
+* cached routing and weather responses where available;
+* prompt and model version.
+
+Ideally this replay can run offline and deterministically.
+
+If I can reproduce the failure, I turn the incident into a failing regression test before changing the code.
+
+If I cannot reproduce it, I compare the historical and current inputs. A changed museum record, different API response or model/prompt version may explain why the behaviour disappeared. That difference is part of the root cause, not something to ignore.
 
 ## 5. Immediate mitigation
 
-Depending on the cause, in order of speed:
-1. **Data fault:** correct the record (with the new source and `last_verified`), run the load-time validation and the tests, and release. Records are validated at load, so a bad edit cannot be shipped silently.
-2. **Systematic or unknown:** stop recommending the affected place by setting it aside in the knowledge base (an exclusion flag), which needs no code change.
-3. **Any hours question:** until fixed, add a visible line: "Opening times can change; confirm with the official site" to every plan, and never present a time within 30 minutes of closing as certain. (The record already stores last-entry.)
-4. Tell the user who reported it, and say what happened.
+The mitigation depends on what I find.
 
-## 6. Preventing recurrence
+If the opening-hours record is wrong, I would correct it, update its source and `last_verified` field, invalidate any relevant cache and rerun validation.
 
-- **Freshness policy.** Each record carries `last_verified`; a scheduled job fails a build or raises an alert when a record is older than a set age (for example 90 days for hours), and a link checker compares the official page's text hash with the stored one to detect a change. Static hours are the largest source of staleness in my design; I would say so plainly.
-- **A live source of closures** where one exists (an official notices feed or a maps or places API), used as an override that can only *remove* an option, never add one.
-- **Safety margin in the planner:** treat closing time minus a configurable buffer as the latest arrival, and show the last-entry time next to each stop.
-- **The invariant test:** every plan produced in production is re-verified by the independent checker before it is shown; a failure returns a plan with the offending stop removed and logs an alert. This turns a class of bugs into a monitored one.
-- **Add the case** to the evaluation set, plus a property test over every place, season boundary and start time.
-- **Observability:** the additions in section 2, with an alert on the rate of "hours changed" reports and on plans whose stops are within the buffer of closing.
-- **A blameless write-up** (timeline, cause, what detected it, what would have detected it earlier), added to `DECISIONS.md`.
+If the problem affects a specific museum but the root cause is still unclear, I would temporarily exclude that venue from generated plans.
 
-## What I can honestly say about my own prototype
+If the planner is allowing invalid visits, I would block any itinerary that fails the independent feasibility check until the fix is released.
 
-The likeliest causes in this system are, in order: (2) a stale or wrong record, (6) a special closure, and (4) a boundary or season error. Causes (1), (7) and (8), the ones people expect from an LLM system, are the least likely because the times are not produced by the model. That is the property the architecture was designed to have, and the incident process above is how I would verify it rather than assume it.
+For opening-hours information more generally, I would use a conservative fallback: avoid recommending arrivals too close to closing and clearly tell the user when opening times should be confirmed from the official venue source.
+
+Once the cause is understood, I would also respond to the user who reported the issue and explain what happened.
+
+## 6. Preventing similar incidents
+
+I would make the prevention proportional to the root cause, but several safeguards are useful regardless.
+
+**Freshness and provenance.** Every opening-hours record should carry its source, `last_verified` timestamp and version. Records that have not been checked recently should raise an alert or be treated with lower confidence.
+
+**Live closure information.** Where a reliable official feed or places API exists, I would use it as an override for temporary closures, holidays or other exceptions that static data may miss.
+
+**Planner safety margin.** The planner should not treat the published closing time as the latest possible arrival. It should consider visit duration, last entry and a configurable safety buffer.
+
+**Independent validation.** Before any plan is shown, a separate checker should verify opening hours, travel times, overlaps and timing constraints. If a stop fails validation, the system should remove or replace it rather than presenting the plan anyway.
+
+**Regression coverage.** This exact incident becomes part of the evaluation suite, together with broader cases for seasonal hours, last-entry times, holidays and arrivals close to closing.
+
+**Better observability.** Production traces should make it possible to answer, for any recommendation: which source supplied the hours, when they were verified, which planner decision used them, and whether the final LLM changed anything.
+
+Finally, I would write a short blameless incident report covering the timeline, root cause, why the existing safeguards did not catch it, and what change would have detected it earlier.
+
+The main architectural principle is that a factual recommendation such as “visit at 18:00” should always be traceable back to a specific source and a specific scheduling decision. If we cannot explain where that value came from, the system is not observable enough for production.
+
